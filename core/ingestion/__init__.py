@@ -3,6 +3,7 @@
 from .dataset import Dataset, DatasetBuildError, DatasetBuilder, DatasetColumn, DatasetRow
 from .headers import HeaderCandidate, HeaderDetection, HeaderDetector
 from .profiling import ColumnProfile, DatasetProfile, DatasetProfiler
+from .quality import DataQualityAnalyzer, DataQualityFinding, DataQualityReport
 from .reader import (
     IngestionError,
     IngestionIntegrityError,
@@ -27,6 +28,9 @@ __all__ = [
     "ColumnProfile",
     "DatasetProfile",
     "DatasetProfiler",
+    "DataQualityAnalyzer",
+    "DataQualityFinding",
+    "DataQualityReport",
     "HeaderCandidate",
     "HeaderDetection",
     "HeaderDetector",
