@@ -10,6 +10,13 @@ from .reader import (
     RawWorkbook,
     WorkbookReader,
 )
+from .semantic_mapping import (
+    ColumnMapping,
+    MappingValidation,
+    MappingValidator,
+    PaymentStatus,
+    PaymentStatusCatalog,
+)
 
 __all__ = [
     "Dataset",
@@ -28,4 +35,9 @@ __all__ = [
     "RawSheet",
     "RawWorkbook",
     "WorkbookReader",
+    "ColumnMapping",
+    "MappingValidation",
+    "MappingValidator",
+    "PaymentStatus",
+    "PaymentStatusCatalog",
 ]
