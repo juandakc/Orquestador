@@ -86,6 +86,24 @@ class DatasetBuilderTests(unittest.TestCase):
         self.assertIsInstance(dataset.rows[0].values[2], int)
         self.assertEqual(dataset.rows[2].values, ("2026-01-02", "Luis"))
 
+    def test_misaligned_source_row_metadata_is_rejected_without_dropping_rows(self):
+        workbook = RawWorkbook(
+            source_name="desalineado.csv",
+            source_format="csv",
+            sha256="d" * 64,
+            sheets=(
+                RawSheet(
+                    "datos",
+                    "visible",
+                    (("Cuenta", "Saldo"), ("Caja", 100)),
+                    (1,),
+                ),
+            ),
+        )
+
+        with self.assertRaises(DatasetBuildError):
+            self.builder.build(workbook, "datos", 1)
+
     def test_header_row_must_contain_at_least_one_non_empty_cell(self):
         workbook = RawWorkbook(
             source_name="vacio.csv",
