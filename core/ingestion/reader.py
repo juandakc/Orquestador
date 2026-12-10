@@ -3,6 +3,7 @@
 import csv
 import hashlib
 import io
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -156,7 +157,13 @@ class WorkbookReader:
                 data_only=False,
                 keep_links=False,
             )
-        except (OSError, ValueError, openpyxl.utils.exceptions.InvalidFileException) as exc:
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            zipfile.BadZipFile,
+            openpyxl.utils.exceptions.InvalidFileException,
+        ) as exc:
             raise IngestionError(f"No se pudo abrir el libro Excel: {exc}") from exc
 
         sheets = []
@@ -189,6 +196,8 @@ class WorkbookReader:
                         f"La hoja {worksheet.title!r} contiene {len(formula_cells)} fórmula(s); "
                         "se conservaron como expresiones y no se calcularon."
                     )
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+            raise IngestionError(f"No se pudo leer el contenido del libro Excel: {exc}") from exc
         finally:
             workbook.close()
         return sheets, warnings
