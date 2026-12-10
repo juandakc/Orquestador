@@ -43,7 +43,9 @@ class WorkbookReaderTests(unittest.TestCase):
 
     def test_tab_delimited_cp1252_files_are_supported_with_a_warning(self):
         source = self.root / "clientes.txt"
-        source.write_bytes("Cliente\\tMonto\\nJosé\\t120".encode("cp1252"))
+        source.write_bytes(
+            ("Cliente" + chr(9) + "Monto" + chr(10) + "José" + chr(9) + "120").encode("cp1252")
+        )
 
         workbook = self.reader.read(source)
 
