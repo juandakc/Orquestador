@@ -123,7 +123,7 @@ class WorkbookReader:
 
         sample = text[:8192]
         try:
-            dialect = csv.Sniffer().sniff(sample, delimiters=" ,;|" .replace(" ", "") + chr(9))
+            dialect = csv.Sniffer().sniff(sample, delimiters=",;|" + chr(9))
             reader = csv.reader(io.StringIO(text, newline=""), dialect)
         except csv.Error:
             delimiter = max((",", ";", chr(9), "|"), key=sample.count)
