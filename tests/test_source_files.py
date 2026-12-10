@@ -1,4 +1,5 @@
 import hashlib
+import shutil
 from dataclasses import replace
 import tempfile
 import unittest
@@ -87,6 +88,38 @@ class SourceFilePersistenceTests(unittest.TestCase):
 
         with self.assertRaises(LookupError):
             self.files.register_source_file(unknown_id, source)
+
+    def test_import_rejects_symlinked_originals_directory(self):
+        originals = self.paths.project_originals(self.project.id)
+        shutil.rmtree(originals)
+        outside = self.root / "outside"
+        outside.mkdir()
+        try:
+            originals.symlink_to(outside, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(f"El entorno no permite crear enlaces simbólicos: {exc}")
+
+        source = self.root / "datos.csv"
+        source.write_text("a,b", encoding="utf-8")
+
+        with self.assertRaises(ValueError):
+            self.files.register_source_file(self.project.id, source)
+
+    def test_path_for_rejects_symlinked_managed_file(self):
+        source = self.root / "datos.csv"
+        source.write_text("a,b", encoding="utf-8")
+        record = self.files.register_source_file(self.project.id, source)
+        managed_file = self.files.path_for(record)
+        managed_file.unlink()
+        outside = self.root / "outside.csv"
+        outside.write_text("confidencial", encoding="utf-8")
+        try:
+            managed_file.symlink_to(outside)
+        except OSError as exc:
+            self.skipTest(f"El entorno no permite crear enlaces simbólicos: {exc}")
+
+        with self.assertRaises(ValueError):
+            self.files.path_for(record)
 
     def test_stored_filename_removes_path_separators(self):
         source = self.root / r"..\\outside.csv"

@@ -71,6 +71,10 @@ class SourceFileService:
             ).fetchone()
         if exists is None:
             raise ProjectNotFoundError(f"No existe el proyecto {project_id!r}.")
+
+        project_root = self.paths.project_root(project_id)
+        if project_root.is_symlink() or originals_dir.is_symlink():
+            raise ValueError("Las carpetas administradas del proyecto no pueden ser enlaces simbólicos.")
         originals_dir.mkdir(parents=True, exist_ok=True)
 
         file_id = str(uuid4())
@@ -152,6 +156,8 @@ class SourceFileService:
     def path_for(self, source_file: SourceFile) -> Path:
         """Resuelve la ubicación desde el ID validado y el nombre generado por la app."""
         expected = self.paths.project_originals(source_file.project_id) / source_file.stored_name
+        project_root = self.paths.project_root(source_file.project_id)
+        originals_dir = self.paths.project_originals(source_file.project_id)
         if (
             not source_file.stored_name
             or source_file.stored_name in {".", ".."}
@@ -160,4 +166,13 @@ class SourceFileService:
             or Path(source_file.stored_name).name != source_file.stored_name
         ):
             raise ValueError("El nombre almacenado del archivo no es válido.")
+        if (
+            self.paths.projects_dir.is_symlink()
+            or project_root.is_symlink()
+            or originals_dir.is_symlink()
+            or expected.is_symlink()
+        ):
+            raise ValueError("La ruta del archivo administrado no puede contener enlaces simbólicos.")
+        if not expected.resolve(strict=False).is_relative_to(originals_dir.resolve()):
+            raise ValueError("La ruta del archivo sale de la carpeta administrada del proyecto.")
         return expected

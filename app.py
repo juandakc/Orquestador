@@ -1,4 +1,5 @@
 """Interfaz de escritorio para solicitar informes a agentes locales."""
+import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +26,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from core.platform.application import ApplicationContext
+from core.platform.runtime_config import ConfigCorruptionError
 
 from core.agent_runtime import (
     ErrorAgentes,
@@ -126,8 +130,9 @@ class TrabajoAgente(QThread):
 
 
 class Ventana(QMainWindow):
-    def __init__(self):
+    def __init__(self, context: ApplicationContext):
         super().__init__()
+        self.context = context
         self.setWindowTitle("Agentes de informes | Marina Vital")
         self.setMinimumSize(980, 680)
         self.resize(1440, 960)
@@ -631,10 +636,19 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Informes Marina Vital")
     app.setStyleSheet(ESTILO)
-    ventana = Ventana()
+    try:
+        context = ApplicationContext.initialize()
+    except (OSError, sqlite3.Error, ValueError, ConfigCorruptionError) as exc:
+        QMessageBox.critical(
+            None,
+            "No se pudo iniciar Orquestador",
+            f"No fue posible preparar el almacenamiento local o cargar la configuración.\n\n{exc}",
+        )
+        return 1
+    ventana = Ventana(context)
     ventana.show()
-    sys.exit(app.exec())
+    return app.exec()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

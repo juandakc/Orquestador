@@ -42,6 +42,17 @@ _MIGRATIONS = (
             "CREATE INDEX idx_source_files_project_created ON source_files(project_id, created_at DESC, version DESC)",
         ),
     ),
+    (
+        3,
+        (
+            """CREATE TABLE app_config (
+                config_key TEXT PRIMARY KEY CHECK(config_key = 'runtime'),
+                schema_version INTEGER NOT NULL CHECK(schema_version >= 1),
+                config_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )""",
+        ),
+    ),
 )
 
 

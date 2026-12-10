@@ -17,7 +17,7 @@ class ProjectPersistenceTests(unittest.TestCase):
         database = SQLiteDatabase(self.paths.database_path)
 
         self.assertTrue(self.paths.database_path.is_file())
-        self.assertEqual(database.schema_version, 2)
+        self.assertEqual(database.schema_version, 3)
 
     def test_create_project_persists_metadata_and_managed_directories(self):
         service = ProjectService(self.paths)
@@ -51,6 +51,18 @@ class ProjectPersistenceTests(unittest.TestCase):
     def test_project_paths_reject_non_uuid_identifiers(self):
         with self.assertRaises(ValueError):
             self.paths.project_root("../outside")
+
+    def test_managed_base_directory_cannot_be_a_symlink(self):
+        outside = Path(self.temp_dir.name) / "outside"
+        outside.mkdir()
+        self.paths.root.mkdir(parents=True)
+        try:
+            self.paths.projects_dir.symlink_to(outside, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(f"El entorno no permite crear enlaces simbólicos: {exc}")
+
+        with self.assertRaises(ValueError):
+            self.paths.ensure_base_directories()
 
 
 if __name__ == "__main__":
