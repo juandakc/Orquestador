@@ -25,7 +25,7 @@ class WorkbookReaderTests(unittest.TestCase):
             "Fecha;Cliente;Total\n"
             "2026-01-01;Peña;125000\n"
             "\n"
-            "2026-01-02;"Cliente; especial";95000\n"
+            '2026-01-02;\"Cliente; especial\";95000\n'
         ).encode("utf-8")
         source.write_bytes(raw)
 
