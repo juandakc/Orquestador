@@ -93,11 +93,8 @@ class RuntimeConfigTests(unittest.TestCase):
     def test_unknown_persisted_configuration_fields_are_rejected(self):
         database = SQLiteDatabase(self.paths.database_path)
         invalid = {
-            "schema_version": 1,
-            "settings": {
-                **asdict(RuntimeConfig()),
-                "unreviewed_setting": True,
-            },
+            **asdict(RuntimeConfig()),
+            "unreviewed_setting": True,
         }
         with database.connection() as connection:
             connection.execute(
