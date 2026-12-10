@@ -2,7 +2,6 @@
 
 import hashlib
 import os
-import re
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -38,8 +37,11 @@ class SourceFileService:
     @staticmethod
     def _safe_stored_name(original_name: str, file_id: str) -> str:
         # El nombre original se conserva en metadatos; nunca se usa como ruta directa.
-        leaf = original_name.replace("\\\\", "/").split("/")[-1]
-        safe_leaf = re.sub(r"[^\\w.()-]+", "_", leaf, flags=re.UNICODE).strip(" ._")
+        leaf = original_name.replace(chr(92), "/").split("/")[-1]
+        safe_leaf = "".join(
+            character if character.isalnum() or character in "._()-" else "_"
+            for character in leaf
+        ).strip(" ._")
         if not safe_leaf or safe_leaf in {".", ".."}:
             safe_leaf = "archivo"
         return f"{file_id[:12]}_{safe_leaf}"
