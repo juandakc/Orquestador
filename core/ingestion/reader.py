@@ -123,10 +123,10 @@ class WorkbookReader:
 
         sample = text[:8192]
         try:
-            dialect = csv.Sniffer().sniff(sample, delimiters=",;\\t|")
+            dialect = csv.Sniffer().sniff(sample, delimiters=" ,;|" .replace(" ", "") + chr(9))
             reader = csv.reader(io.StringIO(text, newline=""), dialect)
         except csv.Error:
-            delimiter = max((",", ";", "\\t", "|"), key=sample.count)
+            delimiter = max((",", ";", chr(9), "|"), key=sample.count)
             reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
             warnings.append(
                 f"No se pudo determinar automáticamente el separador; se utilizó {delimiter!r}."
