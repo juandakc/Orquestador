@@ -65,14 +65,13 @@ class SourceFileService:
         source = Path(source_path).expanduser()
         if not source.is_file():
             raise FileNotFoundError(f"No existe el archivo fuente: {source}")
-        if not originals_dir.is_dir():
-            with self.database.connection() as connection:
-                exists = connection.execute(
-                    "SELECT 1 FROM projects WHERE id = ?", (str(project_id),)
-                ).fetchone()
-            if exists is None:
-                raise ProjectNotFoundError(f"No existe el proyecto {project_id!r}.")
-            originals_dir.mkdir(parents=True, exist_ok=True)
+        with self.database.connection() as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM projects WHERE id = ?", (str(project_id),)
+            ).fetchone()
+        if exists is None:
+            raise ProjectNotFoundError(f"No existe el proyecto {project_id!r}.")
+        originals_dir.mkdir(parents=True, exist_ok=True)
 
         file_id = str(uuid4())
         stored_name = self._safe_stored_name(source.name, file_id)
@@ -153,6 +152,12 @@ class SourceFileService:
     def path_for(self, source_file: SourceFile) -> Path:
         """Resuelve la ubicación desde el ID validado y el nombre generado por la app."""
         expected = self.paths.project_originals(source_file.project_id) / source_file.stored_name
-        if Path(source_file.stored_name).name != source_file.stored_name:
+        if (
+            not source_file.stored_name
+            or source_file.stored_name in {".", ".."}
+            or "/" in source_file.stored_name
+            or chr(92) in source_file.stored_name
+            or Path(source_file.stored_name).name != source_file.stored_name
+        ):
             raise ValueError("El nombre almacenado del archivo no es válido.")
         return expected
