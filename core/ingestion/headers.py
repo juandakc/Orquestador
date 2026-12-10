@@ -54,13 +54,13 @@ class HeaderDetector:
 
         labels = [cls._normalized_label(value) for value in values]
         counts = Counter(labels)
-        duplicate_values = tuple(
-            str(value).strip()
-            for value, label in zip(values, labels)
-            if counts[label] > 1 and labels.index(label) == labels.index(label)
-        )
-        # Reporta cada etiqueta duplicada una sola vez, conservando su forma original.
-        duplicate_values = tuple(dict.fromkeys(duplicate_values))
+        duplicate_labels = set()
+        duplicate_values = []
+        for value, label in zip(values, labels):
+            if counts[label] > 1 and label not in duplicate_labels:
+                duplicate_values.append(str(value).strip())
+                duplicate_labels.add(label)
+        duplicate_values = tuple(duplicate_values)
         uniqueness_ratio = len(counts) / len(labels)
         text_ratio = sum(isinstance(value, str) for value in values) / len(values)
         column_count = max(sheet.column_count, len(row), 1)
