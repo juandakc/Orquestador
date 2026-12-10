@@ -22,6 +22,26 @@ _MIGRATIONS = (
             "CREATE INDEX idx_projects_status_updated ON projects(status, updated_at DESC)",
         ),
     ),
+    (
+        2,
+        (
+            """CREATE TABLE source_files (
+                id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+                original_name TEXT NOT NULL,
+                name_key TEXT NOT NULL,
+                stored_name TEXT NOT NULL,
+                relative_path TEXT NOT NULL UNIQUE,
+                sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+                size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
+                version INTEGER NOT NULL CHECK(version >= 1),
+                created_at TEXT NOT NULL,
+                UNIQUE(project_id, name_key, version),
+                UNIQUE(project_id, stored_name)
+            )""",
+            "CREATE INDEX idx_source_files_project_created ON source_files(project_id, created_at DESC, version DESC)",
+        ),
+    ),
 )
 
 
@@ -41,10 +61,10 @@ class SQLiteDatabase:
         return connection
 
     @contextmanager
-    def connection(self) -> Iterator[sqlite3.Connection]:
+    def connection(self, immediate: bool = False) -> Iterator[sqlite3.Connection]:
         connection = self._connect()
         try:
-            connection.execute("BEGIN")
+            connection.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
             yield connection
             connection.commit()
         except Exception:
