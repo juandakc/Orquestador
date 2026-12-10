@@ -17,7 +17,7 @@ class ProjectPersistenceTests(unittest.TestCase):
         database = SQLiteDatabase(self.paths.database_path)
 
         self.assertTrue(self.paths.database_path.is_file())
-        self.assertEqual(database.schema_version, 1)
+        self.assertEqual(database.schema_version, 2)
 
     def test_create_project_persists_metadata_and_managed_directories(self):
         service = ProjectService(self.paths)
