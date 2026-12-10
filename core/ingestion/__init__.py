@@ -1,5 +1,6 @@
-"""Lectura genérica de datos tabulares para Orquestador."""
+"""Lectura genérica y detección conservadora de estructura tabular."""
 
+from .headers import HeaderCandidate, HeaderDetection, HeaderDetector
 from .reader import (
     IngestionError,
     IngestionIntegrityError,
@@ -9,6 +10,9 @@ from .reader import (
 )
 
 __all__ = [
+    "HeaderCandidate",
+    "HeaderDetection",
+    "HeaderDetector",
     "IngestionError",
     "IngestionIntegrityError",
     "RawSheet",
