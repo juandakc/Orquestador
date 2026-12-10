@@ -124,7 +124,7 @@ class DatasetProfiler:
 
         warnings = []
         if len(type_counts) > 1:
-            warnings.append("La columna contiene valores de tipos diferentes.")
+            warnings.append("La columna contiene tipos mixtos; no se deben convertir automáticamente.")
         if formula_count:
             warnings.append(
                 f"Se detectaron {formula_count} fórmula(s); no se evaluaron durante el perfilado."
