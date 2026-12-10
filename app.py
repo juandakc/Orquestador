@@ -642,7 +642,7 @@ def main():
         QMessageBox.critical(
             None,
             "No se pudo iniciar Orquestador",
-            f"No fue posible preparar el almacenamiento local o cargar la configuración.\\n\\n{exc}",
+            f"No fue posible preparar el almacenamiento local o cargar la configuración.\n\n{exc}",
         )
         return 1
     ventana = Ventana(context)
