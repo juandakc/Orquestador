@@ -60,6 +60,14 @@ class RuntimeConfigTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             RuntimeConfig(database_mode="multi")
 
+    def test_approved_backup_modes_cannot_be_disabled(self):
+        with self.assertRaises(ValueError):
+            RuntimeConfig(backup_auto_enabled=False)
+        with self.assertRaises(ValueError):
+            RuntimeConfig(backup_manual_enabled=False)
+        with self.assertRaises(ValueError):
+            RuntimeConfig(require_external_approval_per_operation=False)
+
     def test_backup_retention_must_be_within_supported_bounds(self):
         with self.assertRaises(ValueError):
             RuntimeConfig(backup_retention_days=0)
