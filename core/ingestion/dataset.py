@@ -70,6 +70,17 @@ class DatasetBuilder:
         sheet = next((item for item in workbook.sheets if item.name == sheet_name), None)
         if sheet is None:
             raise DatasetBuildError(f"El libro no contiene la hoja {sheet_name!r}.")
+        if len(sheet.rows) != len(sheet.row_numbers):
+            raise DatasetBuildError(
+                "La cantidad de filas y sus referencias de origen no coincide; no se puede garantizar la trazabilidad."
+            )
+        if any(type(number) is not int or number < 1 for number in sheet.row_numbers):
+            raise DatasetBuildError("La hoja contiene números de fila de origen inválidos.")
+        if any(
+            current <= previous
+            for previous, current in zip(sheet.row_numbers, sheet.row_numbers[1:])
+        ):
+            raise DatasetBuildError("Los números de fila de origen deben ser únicos y crecientes.")
         if type(header_row_number) is not int or header_row_number not in sheet.row_numbers:
             raise DatasetBuildError(
                 f"La fila {header_row_number!r} no existe en la hoja {sheet_name!r}."
