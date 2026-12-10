@@ -27,10 +27,10 @@ class ProjectNotFoundError(LookupError):
 class ProjectService:
     """Coordina el registro SQLite y la carpeta administrada de cada proyecto."""
 
-    def __init__(self, paths: AppPaths):
+    def __init__(self, paths: AppPaths, database: SQLiteDatabase | None = None):
         self.paths = paths
         self.paths.ensure_base_directories()
-        self.database = SQLiteDatabase(self.paths.database_path)
+        self.database = database or SQLiteDatabase(self.paths.database_path)
 
     @staticmethod
     def _normalize_name(name: str) -> str:
