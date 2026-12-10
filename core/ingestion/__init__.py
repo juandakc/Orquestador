@@ -1,5 +1,6 @@
-"""Lectura genérica y detección conservadora de estructura tabular."""
+"""Lectura genérica y construcción controlada de datasets tabulares."""
 
+from .dataset import Dataset, DatasetBuildError, DatasetBuilder, DatasetColumn, DatasetRow
 from .headers import HeaderCandidate, HeaderDetection, HeaderDetector
 from .reader import (
     IngestionError,
@@ -10,6 +11,11 @@ from .reader import (
 )
 
 __all__ = [
+    "Dataset",
+    "DatasetBuildError",
+    "DatasetBuilder",
+    "DatasetColumn",
+    "DatasetRow",
     "HeaderCandidate",
     "HeaderDetection",
     "HeaderDetector",
