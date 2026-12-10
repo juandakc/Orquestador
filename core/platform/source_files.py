@@ -3,7 +3,6 @@
 import hashlib
 import os
 import re
-import shutil
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -60,7 +59,6 @@ class SourceFileService:
         )
 
     def register_source_file(self, project_id: str, source_path: Path) -> SourceFile:
-        project_root = self.paths.project_root(project_id)
         originals_dir = self.paths.project_originals(project_id)
         source = Path(source_path).expanduser()
         if not source.is_file():
@@ -97,8 +95,7 @@ class SourceFileService:
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             name_key = source.name.casefold()
             relative_path = destination.relative_to(self.paths.root).as_posix()
-            with self.database.connection() as connection:
-                connection.execute("BEGIN IMMEDIATE")
+            with self.database.connection(immediate=True) as connection:
                 project = connection.execute(
                     "SELECT 1 FROM projects WHERE id = ?", (str(project_id),)
                 ).fetchone()
