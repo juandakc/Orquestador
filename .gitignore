@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+*.env
+.env
+.venv/
+venv/
+build/
+dist/
+*.spec
+*.db
+*.sqlite*
+*.xls
+*.xlsx
+*.xlsm
+*.xlsb
+*.ods
+*.csv
+!assets/marina_vital_template.xlsx
+!tests/fixtures/*.xlsx
+.pytest_cache/
+.mypy_cache/
+Informes Marina Vital/
+.github/modernize/.runtime/
