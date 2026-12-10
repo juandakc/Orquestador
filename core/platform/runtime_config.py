@@ -42,12 +42,14 @@ class RuntimeConfig:
             if type(getattr(self, field_name)) is not bool:
                 raise ValueError(f"{field_name} debe ser un valor booleano.")
 
-        if self.external_ai_enabled and not self.require_external_approval_per_operation:
+        if not self.require_external_approval_per_operation:
             raise ValueError("Cada operación con IA externa requiere aprobación explícita.")
         if not self.logs_local_only:
             raise ValueError("Los registros de V1 deben permanecer locales.")
         if not self.updates_manual:
             raise ValueError("Las actualizaciones de V1 deben ser manuales.")
+        if not self.backup_auto_enabled or not self.backup_manual_enabled:
+            raise ValueError("V1 mantiene habilitados los respaldos automáticos y manuales.")
         if self.storage_mode != "managed":
             raise ValueError("V1 utiliza almacenamiento administrado por la aplicación.")
         if self.database_mode != "single":
