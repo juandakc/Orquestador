@@ -52,6 +52,18 @@ class ProjectPersistenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.paths.project_root("../outside")
 
+    def test_managed_base_directory_cannot_be_a_symlink(self):
+        outside = Path(self.temp_dir.name) / "outside"
+        outside.mkdir()
+        self.paths.root.mkdir(parents=True)
+        try:
+            self.paths.projects_dir.symlink_to(outside, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(f"El entorno no permite crear enlaces simbólicos: {exc}")
+
+        with self.assertRaises(ValueError):
+            self.paths.ensure_base_directories()
+
 
 if __name__ == "__main__":
     unittest.main()
