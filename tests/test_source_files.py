@@ -1,4 +1,5 @@
 import hashlib
+from dataclasses import replace
 import tempfile
 import unittest
 from pathlib import Path
@@ -68,6 +69,34 @@ class SourceFilePersistenceTests(unittest.TestCase):
     def test_import_rejects_missing_source_file(self):
         with self.assertRaises(FileNotFoundError):
             self.files.register_source_file(self.project.id, self.root / "no-existe.csv")
+
+    def test_stored_filename_cannot_escape_originals_directory(self):
+        source = self.root / "datos.csv"
+        source.write_text("a,b\\n1,2", encoding="utf-8")
+        record = self.files.register_source_file(self.project.id, source)
+        forged_record = replace(record, stored_name="../outside.csv")
+
+        with self.assertRaises(ValueError):
+            self.files.path_for(forged_record)
+
+    def test_orphaned_project_directory_does_not_authorize_file_import(self):
+        unknown_id = "00000000-0000-0000-0000-000000000000"
+        self.paths.project_originals(unknown_id).mkdir(parents=True)
+        source = self.root / "datos.csv"
+        source.write_text("a,b\\n1,2", encoding="utf-8")
+
+        with self.assertRaises(LookupError):
+            self.files.register_source_file(unknown_id, source)
+
+    def test_stored_filename_removes_path_separators(self):
+        source = self.root / r"..\\outside.csv"
+        source.write_text("a,b\\n1,2", encoding="utf-8")
+
+        record = self.files.register_source_file(self.project.id, source)
+
+        self.assertNotIn("/", record.stored_name)
+        self.assertNotIn(chr(92), record.stored_name)
+        self.assertEqual(self.files.path_for(record).parent, self.paths.project_originals(self.project.id))
 
 
 if __name__ == "__main__":
