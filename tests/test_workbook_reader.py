@@ -41,6 +41,15 @@ class WorkbookReaderTests(unittest.TestCase):
         self.assertEqual(sheet.rows[2], ())
         self.assertEqual(sheet.rows[3], ("2026-01-02", "Cliente; especial", "95000"))
 
+    def test_tab_delimited_cp1252_files_are_supported_with_a_warning(self):
+        source = self.root / "clientes.txt"
+        source.write_bytes("Cliente\\tMonto\\nJosé\\t120".encode("cp1252"))
+
+        workbook = self.reader.read(source)
+
+        self.assertEqual(workbook.sheets[0].rows[1], ("José", "120"))
+        self.assertTrue(any("Windows-1252" in warning for warning in workbook.warnings))
+
     def test_csv_preserves_ragged_rows_without_padding_or_discarding_values(self):
         source = self.root / "irregular.csv"
         source.write_text("A,B,C\n1,2\n3,4,5,6\n", encoding="utf-8")
@@ -84,6 +93,13 @@ class WorkbookReaderTests(unittest.TestCase):
     def test_unsupported_formats_are_rejected_with_a_clear_error(self):
         source = self.root / "documento.pdf"
         source.write_bytes(b"%PDF")
+
+        with self.assertRaises(IngestionError):
+            self.reader.read(source)
+
+    def test_corrupt_excel_files_return_a_domain_error(self):
+        source = self.root / "corrupt.xlsx"
+        source.write_bytes(b"not a valid Excel workbook")
 
         with self.assertRaises(IngestionError):
             self.reader.read(source)
