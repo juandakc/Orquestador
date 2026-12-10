@@ -1,7 +1,7 @@
 import json
 import tempfile
 import unittest
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from core.platform.database import SQLiteDatabase
@@ -87,7 +87,7 @@ class RuntimeConfigTests(unittest.TestCase):
         invalid = {
             "schema_version": 1,
             "settings": {
-                **RuntimeConfig().__dict__ if hasattr(RuntimeConfig(), "__dict__") else {},
+                **asdict(RuntimeConfig()),
                 "unreviewed_setting": True,
             },
         }
