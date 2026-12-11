@@ -483,6 +483,7 @@ class AnalysisPage(QWidget):
             else "Análisis completado y auditado correctamente."
         )
         self.warnings_label.setText("\n".join(result.warnings))
+        self.analysis_completed.emit(result)
         return result
 
     def _render_result(self, workflow_result, request):
