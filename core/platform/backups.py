@@ -421,6 +421,8 @@ class BackupService:
         except Exception:
             for target in reversed(installed_new):
                 self._remove_owned_path(target)
+            Path(str(self.paths.database_path) + "-wal").unlink(missing_ok=True)
+            Path(str(self.paths.database_path) + "-shm").unlink(missing_ok=True)
             for backup_target, target in reversed(moved_old):
                 if backup_target.exists():
                     os.replace(backup_target, target)
@@ -544,6 +546,7 @@ class BackupService:
             if (
                 relative.is_absolute()
                 or ".." in relative.parts
+                or "\\" in relative_path
                 or not relative.parts
                 or relative.parts[0] != expected_root
             ):
@@ -584,6 +587,7 @@ class BackupService:
             if (
                 relative.is_absolute()
                 or ".." in relative.parts
+                or "\\" in relative_path
                 or not relative.parts
                 or relative.parts[0] != expected_root
             ):
@@ -633,7 +637,7 @@ class BackupService:
             if not isinstance(entry, dict):
                 raise BackupIntegrityError("Una entrada del manifiesto no es válida.")
             member = entry.get("path")
-            if not self._is_safe_archive_path(member):
+            if not self._is_backup_file_path(member):
                 raise BackupIntegrityError("El manifiesto contiene una ruta insegura.")
             if member in seen:
                 raise BackupIntegrityError("El manifiesto contiene rutas duplicadas.")
@@ -647,6 +651,16 @@ class BackupService:
                 raise BackupIntegrityError("El tamaño o SHA-256 de un archivo no es válido.")
         if "data/orquestador.sqlite3" not in seen:
             raise BackupIntegrityError("El manifiesto no contiene el snapshot de SQLite.")
+
+    @staticmethod
+    def _is_backup_file_path(value: object) -> bool:
+        if not isinstance(value, str) or not BackupService._is_safe_archive_path(value):
+            return False
+        return (
+            value == "data/orquestador.sqlite3"
+            or value.startswith("data/projects/")
+            or value.startswith("data/reports/")
+        )
 
     @classmethod
     def _validate_archive_member(cls, info: zipfile.ZipInfo) -> None:
@@ -673,7 +687,7 @@ class BackupService:
         if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
             return False
         normalized = path.as_posix()
-        return (
+        return normalized == value and (
             normalized == "data/orquestador.sqlite3"
             or normalized.startswith("data/projects/")
             or normalized.startswith("data/reports/")
