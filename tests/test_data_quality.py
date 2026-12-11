@@ -96,7 +96,9 @@ class DataQualityAnalyzerTests(unittest.TestCase):
             DatasetRow(3, ("F-001", "Pagadas"), 2, False),
         ))
 
-        self.assertEqual(self.analyze(dataset), self.analyze(dataset))
+        report = self.analyze(dataset)
+        self.assertEqual(report, self.analyze(dataset))
+        self.assertEqual(report.source_sha256, dataset.source_sha256)
 
 
 if __name__ == "__main__":
