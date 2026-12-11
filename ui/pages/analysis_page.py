@@ -1,7 +1,5 @@
 """Workspace para configurar, ejecutar y revisar análisis auditados."""
 
-from ui.table_style import configure_data_table
-
 import logging
 import re
 
@@ -38,6 +36,7 @@ from core.analytics.models import (
     MetricOperation,
 )
 from core.analytics.workflow import WorkflowStatus
+from ui.table_style import configure_data_table
 
 
 logger = logging.getLogger(__name__)
