@@ -165,7 +165,10 @@ class MainWindow(QMainWindow):
         self.pages = {
             "home": HomePage(self.context, self.navigate),
             "projects": ProjectsPage(self.context.projects),
-            "data": FilesPage(self.context.source_files),
+            "data": FilesPage(
+                self.context.source_files,
+                self.context.dataset_preparation,
+            ),
             "analysis": PlaceholderPage(
                 "Análisis",
                 "Aquí configurarás agrupaciones, métricas y filtros antes de ejecutar el análisis auditado.",
@@ -249,11 +252,14 @@ class MainWindow(QMainWindow):
         self.pages["home"].refresh(project)
         self.context_project.setText(project.name if project else "Sin proyecto")
         self.context_source.setText("Sin archivo seleccionado")
-        self.context_status.setText("Estado: proyecto listo" if project else "Estado: esperando proyecto")
-        self.project_summary.setText(project.name if project else "Sin proyecto seleccionado")
+        self.context_status.setText(
+            "Estado: proyecto listo" if project else "Estado: esperando proyecto"
+        )
+        self.project_summary.setText(
+            project.name if project else "Sin proyecto seleccionado"
+        )
 
     def _on_source_file_selected(self, source_file):
         self.current_source_file = source_file
         self.context_source.setText(source_file.original_name)
         self.context_status.setText("Estado: archivo registrado y protegido")
-
