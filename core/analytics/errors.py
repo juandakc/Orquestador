@@ -38,3 +38,23 @@ class NumericValueError(AnalyticsError):
             f"La columna {column_id!r} contiene valores numéricos inválidos o ambiguos "
             f"en las filas de origen {', '.join(map(str, row_numbers))}: {detail}."
         )
+
+
+
+class FilterEvaluationError(AnalyticsError):
+    """Un filtro no se puede evaluar sin ambigüedad sobre las filas fuente."""
+
+    def __init__(
+        self,
+        column_id: str,
+        row_numbers: tuple[int, ...],
+        reasons: tuple[str, ...] = (),
+    ):
+        self.column_id = column_id
+        self.row_numbers = row_numbers
+        self.reasons = reasons
+        detail = "; ".join(reasons) if reasons else "valor incompatible con el filtro"
+        super().__init__(
+            f"No se pudo evaluar el filtro de la columna {column_id!r} en las filas "
+            f"{', '.join(map(str, row_numbers))}: {detail}."
+        )
