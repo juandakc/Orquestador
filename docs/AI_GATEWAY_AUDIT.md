@@ -34,7 +34,7 @@ sus commits y sus checks.
 
 ## Estado de integración
 
-La ruta de arranque principal está integrada con el Gateway:
+En esta cadena de implementación (PR #35–#37, todavía sin fusionar en `main`), la ruta de arranque principal está integrada con el Gateway:
 
 1. `app.main()` inicializa `ApplicationContext`.
 2. `ApplicationContext` crea una instancia de `OllamaProvider`, la registra en
@@ -72,8 +72,8 @@ modificados. La IA continúa separada de esos módulos.
 
 ## Pruebas verificadas
 
-- En el checkpoint de UI y catálogo Ollama de PR #37, GitHub Actions ejecutó
-  **321 pruebas**, todas aprobadas.
+- En el checkpoint de identidad, UI y catálogo Ollama de PR #37, GitHub Actions ejecutó
+  **323 pruebas**, todas aprobadas.
 - Los workflows de `push` y `pull_request` pasaron.
 - La compilación de la aplicación y los módulos de prueba pasó.
 - Se verificaron contratos del Gateway, configuración, transporte Ollama,
