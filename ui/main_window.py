@@ -362,10 +362,7 @@ class MainWindow(QMainWindow):
         self.context_panel.setVisible(show_context)
         self.sidebar.setFixedWidth(76 if compact_navigation else 238)
         self.project_summary.setVisible(width >= 980)
-        if width < 980:
-            self.project_summary.setToolTip(self.project_summary.text())
-        else:
-            self.project_summary.setToolTip("")
+        self.project_summary.setToolTip(self.project_summary.text())
 
         compact_labels = {
             "home": "IN",
