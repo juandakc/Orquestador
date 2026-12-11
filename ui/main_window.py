@@ -118,7 +118,7 @@ class MainWindow(QMainWindow):
             layout.addWidget(button)
         layout.addStretch(1)
 
-        footer = QLabel("ORQUESTADOR\nAnálisis con evidencia")
+        footer = QLabel("Análisis con evidencia")
         footer.setStyleSheet("color: #6B7280; padding: 8px;")
         footer.setAlignment(Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(footer)
