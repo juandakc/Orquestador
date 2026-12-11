@@ -11,6 +11,7 @@ from core.audit.engine import AuditEngine
 from core.ingestion.preparation import DatasetPreparationService, PreparationResult
 from core.ingestion.semantic_mapping import ColumnMapping
 
+from .backups import BackupService
 from .database import SQLiteDatabase
 from .paths import AppPaths
 from .projects import ProjectService
@@ -28,6 +29,7 @@ class ApplicationContext:
     projects: ProjectService
     source_files: SourceFileService
     work_history: WorkHistoryService
+    backup_service: BackupService
     dataset_preparation: DatasetPreparationService
     analytics_engine: AnalysisEngine
     audit_engine: AuditEngine
@@ -53,6 +55,7 @@ class ApplicationContext:
         business_intelligence = BusinessIntelligenceEngine()
         config_store = RuntimeConfigStore(app_paths, database=database)
         config = config_store.load()
+        backup_service = BackupService(app_paths, database, config_store)
         branding_service = BrandingService()
         report_generator = ReportGenerator(
             branding_service,
@@ -65,6 +68,7 @@ class ApplicationContext:
             projects=projects,
             source_files=source_files,
             work_history=work_history,
+            backup_service=backup_service,
             dataset_preparation=dataset_preparation,
             analytics_engine=analytics_engine,
             audit_engine=audit_engine,
