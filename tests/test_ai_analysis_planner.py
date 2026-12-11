@@ -139,6 +139,35 @@ class AIAnalysisPlannerTests(unittest.TestCase):
         self.assertTrue(request.include_grand_total)
         self.assertTrue(plan.is_executable)
 
+    def test_table_visualization_must_match_the_executable_analysis_request(self):
+        mismatched_dimensions = plan_payload(
+            visualizations=[
+                {
+                    "kind": "table",
+                    "dimension_ids": [],
+                    "indicator_names": ["total_amount"],
+                }
+            ]
+        )
+        mismatched_indicators = plan_payload(
+            visualizations=[
+                {
+                    "kind": "table",
+                    "dimension_ids": ["column_0001"],
+                    "indicator_names": ["another_metric"],
+                }
+            ]
+        )
+
+        for payload in (mismatched_dimensions, mismatched_indicators):
+            with self.subTest(payload=payload):
+                planner, _ = self.make_planner(payload)
+                with self.assertRaises(AIResponseValidationError):
+                    planner.propose(
+                        self.preparation,
+                        "Total importe por estado de pago",
+                    )
+
     def test_only_metadata_and_confirmed_semantics_are_sent_to_gateway(self):
         planner, provider = self.make_planner(plan_payload())
 
