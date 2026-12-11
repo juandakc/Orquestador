@@ -289,6 +289,7 @@ class AuditEngine:
             or not isinstance(mapping.column_id, str)
             or not isinstance(mapping.semantic_type, str)
             or not isinstance(mapping.role, str)
+            or type(mapping.confirmed_by_user) is not bool
             for mapping in mappings
         ):
             findings.append(self._finding(
