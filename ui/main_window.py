@@ -181,6 +181,7 @@ class MainWindow(QMainWindow):
                 self.context.backup_service,
                 self.context.config_store,
                 manual_backups_enabled=self.context.config.backup_manual_enabled,
+                ollama_provider=self.context.ollama_provider,
             ),
         }
         for page in self.pages.values():
