@@ -57,6 +57,13 @@ Para crear el ejecutable de Windows, ejecuta `crear_exe.bat`; este incluye la pl
 Los Excel `.xls` que son exportaciones HTML del ERP se pueden leer directamente. Si se trata de
 un `.xls` binario antiguo que el importador no puede abrir, guárdalo desde Excel como `.xlsx`.
 
+## AI Gateway
+
+La base modular del Gateway está descrita en [docs/AI_GATEWAY.md](docs/AI_GATEWAY.md).
+Se compone desde `ApplicationContext`, usa Ollama local y mantiene deshabilitados los proveedores
+externos por defecto. Esta fase todavía no migra el runtime de agentes existente ni añade controles
+de proveedores en la interfaz.
+
 ## Pruebas
 
 ```powershell

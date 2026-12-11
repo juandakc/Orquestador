@@ -33,3 +33,13 @@ La UI de historial no forma parte de este primer slice de persistencia.
 - [x] Editar y persistir intervalo automático y retención con límites del dominio.
 - [x] Bloquear cambios durante operaciones de respaldo y reportar errores de persistencia.
 - [ ] Publicar el PR de configuración y verificar CI en su SHA final.
+
+## Phase 6: AI Gateway foundation
+
+- [x] Añadir contratos tipados, selección por configuración y adaptador local Ollama.
+- [x] Requerir autorización externa por operación y validar respuestas estructuradas.
+- [x] Integrar el Gateway en `ApplicationContext` sin acoplar analytics.
+- [x] Probar límites, errores, timeout, cancelación y ausencia de datos sensibles en logs.
+- [x] Publicar rama y PR borrador #28; GitHub Actions aprobó el SHA `efd0f25d734011d1ee49aec219a833ea0292c63b`.
+- [x] Completar revisión final de seguridad; ninguna vulnerabilidad encontrada.
+- [x] Ejecutar suite local completa; 1 prueba de symlink no pudo ejecutarse por `WinError 1314` y 4 pruebas se omitieron por permisos del entorno.

@@ -1,6 +1,7 @@
 """Configuración central validada y persistida localmente en SQLite."""
 
 import json
+import re
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timezone
 
@@ -8,13 +9,33 @@ from .database import SQLiteDatabase
 from .paths import AppPaths
 
 
-CONFIG_SCHEMA_VERSION = 1
+CONFIG_SCHEMA_VERSION = 2
+_LEGACY_CONFIG_VERSION = 1
+_PROVIDER_ID_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
+_LEGACY_CONFIG_FIELDS = frozenset(
+    {
+        "local_ai_enabled",
+        "external_ai_enabled",
+        "require_external_approval_per_operation",
+        "logs_local_only",
+        "updates_manual",
+        "backup_auto_enabled",
+        "backup_manual_enabled",
+        "backup_interval_hours",
+        "backup_retention_days",
+        "storage_mode",
+        "database_mode",
+        "branding_profile",
+    }
+)
 
 
 @dataclass(frozen=True)
 class RuntimeConfig:
     """Opciones de ejecución V1; nunca contiene credenciales ni secretos."""
 
+    ai_provider_id: str = "ollama"
+    ai_model: str = ""
     local_ai_enabled: bool = True
     external_ai_enabled: bool = False
     require_external_approval_per_operation: bool = True
@@ -29,6 +50,23 @@ class RuntimeConfig:
     branding_profile: str = "marina_vital"
 
     def __post_init__(self) -> None:
+        if (
+            not isinstance(self.ai_provider_id, str)
+            or not _PROVIDER_ID_PATTERN.fullmatch(self.ai_provider_id)
+        ):
+            raise ValueError("El identificador del proveedor de IA no es válido.")
+        if (
+            not isinstance(self.ai_model, str)
+            or len(self.ai_model) > 128
+            or self.ai_model != self.ai_model.strip()
+            or any(ord(character) < 32 for character in self.ai_model)
+        ):
+            raise ValueError("El identificador del modelo debe ser texto válido de máximo 128 caracteres.")
+        try:
+            self.ai_model.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ValueError("El identificador del modelo no es texto UTF-8 válido.") from exc
+
         boolean_fields = (
             "local_ai_enabled",
             "external_ai_enabled",
@@ -86,9 +124,10 @@ class RuntimeConfigStore:
 
         if row is None:
             return RuntimeConfig()
-        if row["schema_version"] != CONFIG_SCHEMA_VERSION:
+        schema_version = row["schema_version"]
+        if schema_version not in {CONFIG_SCHEMA_VERSION, _LEGACY_CONFIG_VERSION}:
             raise ConfigCorruptionError(
-                f"Versión de configuración no compatible: {row['schema_version']}."
+                f"Versión de configuración no compatible: {schema_version}."
             )
 
         try:
@@ -100,18 +139,28 @@ class RuntimeConfigStore:
             raise ConfigCorruptionError("La configuración guardada debe ser un objeto JSON.")
 
         expected_fields = {field.name for field in fields(RuntimeConfig)}
-        actual_fields = set(payload)
-        if actual_fields != expected_fields:
-            unknown = sorted(actual_fields - expected_fields)
-            missing = sorted(expected_fields - actual_fields)
-            raise ConfigCorruptionError(
-                f"Campos de configuración incompatibles. Desconocidos: {unknown}; faltantes: {missing}."
-            )
+        if schema_version == _LEGACY_CONFIG_VERSION:
+            if set(payload) != _LEGACY_CONFIG_FIELDS:
+                raise ConfigCorruptionError(
+                    "Los campos de configuración antigua no coinciden con el esquema aprobado."
+                )
+            payload = {**payload, "ai_provider_id": "ollama", "ai_model": ""}
+        else:
+            actual_fields = set(payload)
+            if actual_fields != expected_fields:
+                unknown = sorted(actual_fields - expected_fields)
+                missing = sorted(expected_fields - actual_fields)
+                raise ConfigCorruptionError(
+                    f"Campos de configuración incompatibles. Desconocidos: {unknown}; faltantes: {missing}."
+                )
 
         try:
-            return RuntimeConfig(**payload)
+            config = RuntimeConfig(**payload)
         except (TypeError, ValueError) as exc:
             raise ConfigCorruptionError(f"La configuración guardada no es válida: {exc}") from exc
+        if schema_version == _LEGACY_CONFIG_VERSION:
+            self.save(config)
+        return config
 
     def save(self, config: RuntimeConfig) -> RuntimeConfig:
         if not isinstance(config, RuntimeConfig):

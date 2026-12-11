@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from core.ai import AIGateway, OllamaProvider
 from core.analytics.engine import AnalysisEngine
 from core.analytics.workflow import AnalysisWorkflow
 from core.business_intelligence.engine import BusinessIntelligenceEngine
@@ -30,6 +31,7 @@ class ApplicationContext:
     source_files: SourceFileService
     work_history: WorkHistoryService
     backup_service: BackupService
+    ai_gateway: AIGateway
     dataset_preparation: DatasetPreparationService
     analytics_engine: AnalysisEngine
     audit_engine: AuditEngine
@@ -56,6 +58,10 @@ class ApplicationContext:
         config_store = RuntimeConfigStore(app_paths, database=database)
         config = config_store.load()
         backup_service = BackupService(app_paths, database, config_store)
+        ai_gateway = AIGateway(
+            {"ollama": OllamaProvider()},
+            settings_provider=config_store.load,
+        )
         branding_service = BrandingService()
         report_generator = ReportGenerator(
             branding_service,
@@ -69,6 +75,7 @@ class ApplicationContext:
             source_files=source_files,
             work_history=work_history,
             backup_service=backup_service,
+            ai_gateway=ai_gateway,
             dataset_preparation=dataset_preparation,
             analytics_engine=analytics_engine,
             audit_engine=audit_engine,

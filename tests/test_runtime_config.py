@@ -19,6 +19,8 @@ class RuntimeConfigTests(unittest.TestCase):
     def test_defaults_match_approved_privacy_and_operation_policies(self):
         config = self.store.load()
 
+        self.assertEqual(config.ai_provider_id, "ollama")
+        self.assertEqual(config.ai_model, "")
         self.assertTrue(config.local_ai_enabled)
         self.assertFalse(config.external_ai_enabled)
         self.assertTrue(config.require_external_approval_per_operation)
@@ -47,6 +49,34 @@ class RuntimeConfigTests(unittest.TestCase):
                 external_ai_enabled=True,
                 require_external_approval_per_operation=False,
             )
+
+    def test_ai_provider_and_model_configuration_are_bounded(self):
+        with self.assertRaises(ValueError):
+            RuntimeConfig(ai_provider_id="../external")
+        with self.assertRaises(ValueError):
+            RuntimeConfig(ai_model="m" * 129)
+
+    def test_version_one_configuration_is_migrated_with_local_ai_defaults(self):
+        database = SQLiteDatabase(self.paths.database_path)
+        legacy = asdict(RuntimeConfig())
+        legacy.pop("ai_provider_id")
+        legacy.pop("ai_model")
+        with database.connection() as connection:
+            connection.execute(
+                """INSERT INTO app_config(config_key, schema_version, config_json, updated_at)
+                   VALUES ('runtime', 1, ?, '2026-12-10T00:00:00+00:00')""",
+                (json.dumps(legacy),),
+            )
+
+        migrated = self.store.load()
+
+        self.assertEqual(migrated.ai_provider_id, "ollama")
+        self.assertEqual(migrated.ai_model, "")
+        with database.connection() as connection:
+            row = connection.execute(
+                "SELECT schema_version FROM app_config WHERE config_key = 'runtime'"
+            ).fetchone()
+        self.assertEqual(row["schema_version"], 2)
 
     def test_configuration_cannot_enable_external_logging_or_automatic_updates(self):
         with self.assertRaises(ValueError):
