@@ -1,5 +1,7 @@
 """Revisión BI y ciclo de vista previa/aprobación de informes."""
 
+from ui.table_style import configure_data_table
+
 from PySide6.QtCore import QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
@@ -74,6 +76,7 @@ class ReportsPage(QWidget):
 
         layout.addWidget(QLabel("Hechos verificados"))
         self.facts_table = QTableWidget(0, 5)
+        configure_data_table(self.facts_table)
         self.facts_table.setHorizontalHeaderLabels(
             ("Indicador", "Valor", "Dimensiones", "Filas fuente", "Tipo")
         )
