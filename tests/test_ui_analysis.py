@@ -53,6 +53,20 @@ class AnalysisPageTests(unittest.TestCase):
         self.assertIs(window.pages["analysis"].preparation, self.preparation)
         self.assertIn("mappings confirmados", window.context_status.text())
 
+    def test_analysis_attempt_signal_carries_the_exact_request_and_workflow_result(self):
+        self.page.set_preparation(self.preparation)
+        observed = []
+        self.page.analysis_attempted.connect(
+            lambda result, request: observed.append((result, request))
+        )
+
+        result = self.page.run_analysis()
+
+        self.assertEqual(len(observed), 1)
+        self.assertIs(observed[0][0], result)
+        self.assertEqual(observed[0][1], self.page.last_request)
+        self.assertTrue(result.reportable)
+
     def test_analysis_is_blocked_until_a_prepared_dataset_is_supplied(self):
         self.page.run_analysis()
 
