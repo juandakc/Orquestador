@@ -1,7 +1,5 @@
 """Revisión BI y ciclo de vista previa/aprobación de informes."""
 
-from pathlib import Path
-
 from PySide6.QtCore import QUrl, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
