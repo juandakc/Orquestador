@@ -9,6 +9,7 @@ from core.analytics.engine import (
     MetricDefinition,
     MetricOperation,
     NumericValueError,
+    FilterEvaluationError,
 )
 from core.ingestion.dataset import Dataset, DatasetColumn, DatasetRow
 from core.ingestion.semantic_mapping import ColumnMapping
@@ -258,6 +259,120 @@ class AnalyticsEngineTests(unittest.TestCase):
         self.assertEqual(result.records[0].metric("rows").value, 5)
         self.assertTrue(any("fila(s) vacía(s)" in warning for warning in result.warnings))
         self.assertIn("El dataset conserva una fila vacía.", result.warnings)
+
+    def test_text_filter_selects_rows_and_tracks_excluded_rows(self):
+        request = AnalysisRequest(
+            group_by=("column_0001",),
+            metrics=(MetricDefinition("total_amount", "Total", MetricOperation.SUM, "column_0002"),),
+            filters=(FilterCondition("column_0001", FilterOperator.EQUALS, "NORTE"),),
+        )
+
+        result = self.engine.analyze(self.dataset, self.mappings, request)
+
+        self.assertEqual(result.total_row_count, 4)
+        self.assertEqual(result.included_row_count, 2)
+        self.assertEqual(result.excluded_row_count, 2)
+        self.assertEqual(len(result.records), 1)
+        self.assertEqual(result.records[0].source_row_numbers, (2, 4))
+        self.assertEqual(result.records[0].metric("total_amount").value, Decimal("1000.25"))
+
+    def test_multiple_filters_use_and_semantics(self):
+        request = AnalysisRequest(
+            group_by=(),
+            metrics=(MetricDefinition("total_amount", "Total", MetricOperation.SUM, "column_0002"),),
+            filters=(
+                FilterCondition("column_0001", FilterOperator.EQUALS, "Norte"),
+                FilterCondition("column_0003", FilterOperator.CONTAINS, "a-03"),
+            ),
+        )
+
+        result = self.engine.analyze(self.dataset, self.mappings, request)
+
+        self.assertEqual(result.included_row_count, 1)
+        self.assertEqual(result.excluded_row_count, 3)
+        self.assertEqual(result.records[0].source_row_numbers, (4,))
+        self.assertIsNone(result.records[0].metric("total_amount").value)
+
+    def test_numeric_filter_uses_strict_decimal_comparison(self):
+        request = AnalysisRequest(
+            group_by=(),
+            metrics=(MetricDefinition("total_amount", "Total", MetricOperation.SUM, "column_0002"),),
+            filters=(FilterCondition("column_0002", FilterOperator.EQUALS, Decimal("250.50")),),
+        )
+
+        result = self.engine.analyze(self.dataset, self.mappings, request)
+
+        self.assertEqual(result.included_row_count, 1)
+        self.assertEqual(result.excluded_row_count, 3)
+        self.assertEqual(result.records[0].source_row_numbers, (3,))
+        self.assertEqual(result.records[0].metric("total_amount").value, Decimal("250.50"))
+
+    def test_is_empty_filter_selects_missing_values_without_treating_them_as_zero(self):
+        request = AnalysisRequest(
+            group_by=(),
+            metrics=(MetricDefinition("total_amount", "Total", MetricOperation.SUM, "column_0002"),),
+            filters=(FilterCondition("column_0002", FilterOperator.IS_EMPTY),),
+        )
+
+        result = self.engine.analyze(self.dataset, self.mappings, request)
+
+        self.assertEqual(result.included_row_count, 1)
+        self.assertEqual(result.records[0].source_row_numbers, (4,))
+        self.assertIsNone(result.records[0].metric("total_amount").value)
+
+    def test_invalid_numeric_filter_values_are_not_silently_dropped(self):
+        dataset = self.dataset.__class__(
+            **{
+                **self.dataset.__dict__,
+                "rows": (
+                    self.dataset.rows[0],
+                    DatasetRow(3, ("Sur", "no válido", "A-02", None), 4, False),
+                    *self.dataset.rows[2:],
+                ),
+            }
+        )
+        request = AnalysisRequest(
+            group_by=(),
+            metrics=(MetricDefinition("rows", "Filas", MetricOperation.COUNT),),
+            filters=(FilterCondition("column_0002", FilterOperator.EQUALS, Decimal("250.50")),),
+        )
+
+        with self.assertRaises(FilterEvaluationError) as context:
+            self.engine.analyze(dataset, self.mappings, request)
+
+        self.assertEqual(context.exception.row_numbers, (3,))
+
+    def test_invalid_numeric_measure_in_filtered_out_rows_does_not_poison_result(self):
+        dataset = self.dataset.__class__(
+            **{
+                **self.dataset.__dict__,
+                "rows": (
+                    self.dataset.rows[0],
+                    DatasetRow(3, ("Sur", "no válido", "A-02", None), 4, False),
+                    *self.dataset.rows[2:],
+                ),
+            }
+        )
+        request = AnalysisRequest(
+            group_by=(),
+            metrics=(MetricDefinition("total_amount", "Total", MetricOperation.SUM, "column_0002"),),
+            filters=(FilterCondition("column_0001", FilterOperator.EQUALS, "Norte"),),
+        )
+
+        result = self.engine.analyze(dataset, self.mappings, request)
+
+        self.assertEqual(result.included_row_count, 2)
+        self.assertEqual(result.records[0].metric("total_amount").value, Decimal("1000.25"))
+
+    def test_contains_is_rejected_for_numeric_columns(self):
+        request = AnalysisRequest(
+            group_by=(),
+            metrics=(MetricDefinition("rows", "Filas", MetricOperation.COUNT),),
+            filters=(FilterCondition("column_0002", FilterOperator.CONTAINS, "25"),),
+        )
+
+        with self.assertRaises(AnalysisRequestError):
+            self.engine.analyze(self.dataset, self.mappings, request)
 
     def test_source_dataset_is_not_mutated(self):
         original = self.dataset
