@@ -187,6 +187,7 @@ class BackupsPage(QWidget):
         config_heading.setObjectName("sectionTitle")
         config_form = QFormLayout()
         self.ai_model_combo = QComboBox()
+        self.ai_model_combo.setAccessibleName("Modelo local de IA")
         self.ai_model_combo.setEditable(True)
         self.ai_model_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.ai_model_input = self.ai_model_combo.lineEdit()
