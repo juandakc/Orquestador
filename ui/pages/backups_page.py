@@ -56,13 +56,47 @@ class _BackupTask(QThread):
             sqlite3.Error,
             ValueError,
         ) as exc:
-            self.failed.emit(self.operation_name, str(exc))
-        except Exception as exc:
-            logger.exception("Fallo inesperado durante la operación de respaldos.")
+            logger.warning(
+                "Falló una operación de respaldos: operation=%s error_type=%s",
+                self.operation_name,
+                type(exc).__name__,
+            )
             self.failed.emit(
                 self.operation_name,
-                f"Error inesperado: {exc}",
+                self._safe_failure_message(exc),
             )
+        except Exception as exc:
+            logger.error(
+                "Error inesperado en respaldos: operation=%s error_type=%s",
+                self.operation_name,
+                type(exc).__name__,
+            )
+            self.failed.emit(
+                self.operation_name,
+                "Ocurrió un error inesperado. Revisa el registro local e inténtalo nuevamente.",
+            )
+
+    @staticmethod
+    def _safe_failure_message(exc):
+        if isinstance(exc, BackupApprovalRequiredError):
+            return "Esta operación requiere aprobación explícita."
+        if isinstance(exc, BackupIntegrityError):
+            return "El respaldo no superó la verificación de integridad."
+        if isinstance(exc, BackupRestoreError):
+            return (
+                "No se pudo completar la restauración. Se intentó recuperar "
+                "el estado anterior; verifica los datos antes de continuar."
+            )
+        if isinstance(exc, BackupValidationError):
+            return "La solicitud no superó las validaciones de seguridad."
+        if isinstance(exc, (OSError, sqlite3.Error)):
+            return (
+                "No se pudo completar la operación por un problema de "
+                "almacenamiento local. Verifica permisos y espacio disponible."
+            )
+        if isinstance(exc, ValueError):
+            return "La operación contiene datos no válidos."
+        return "No se pudo completar la operación. Revisa el registro local."
         else:
             self.succeeded.emit(self.operation_name, result)
 
@@ -231,9 +265,13 @@ class BackupsPage(QWidget):
             TypeError,
             ValueError,
         ) as exc:
-            logger.error("No se pudo guardar la configuración runtime: %s", exc)
+            logger.warning(
+                "No se pudo guardar la configuración runtime: error_type=%s",
+                type(exc).__name__,
+            )
             self.config_status_label.setText(
-                f"No se pudo guardar la configuración local: {exc}"
+                "No se pudo guardar la configuración local. "
+                "Verifica los permisos y el espacio disponible e inténtalo nuevamente."
             )
             return
 
@@ -384,9 +422,9 @@ class BackupsPage(QWidget):
                 if column == 0:
                     item.setData(Qt.ItemDataRole.UserRole, row)
                 if column == 3 and not entry.valid:
-                    item.setToolTip(entry.integrity_error or "No se pudo verificar.")
+                    item.setToolTip("El archivo no superó la verificación de integridad.")
                 elif column == 4:
-                    item.setToolTip(str(entry.path))
+                    item.setToolTip("Archivo de respaldo almacenado localmente.")
                 elif column == 3 and entry.backup is not None:
                     item.setToolTip(f"SHA-256: {entry.backup.sha256}")
                 self.backup_table.setItem(row, column, item)
