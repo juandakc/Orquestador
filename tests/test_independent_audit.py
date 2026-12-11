@@ -7,9 +7,8 @@ from core.analytics.engine import (
     AnalysisRequest,
     MetricDefinition,
     MetricOperation,
-    FilterCondition,
-    FilterOperator,
 )
+from core.analytics.models import FilterCondition, FilterOperator
 from core.audit.engine import AuditEngine
 from core.audit.models import AuditStatus
 from core.ingestion.dataset import Dataset, DatasetColumn, DatasetRow
