@@ -46,6 +46,18 @@ La interfaz se implementa en PySide6 y debe:
 - Usar movimiento solo cuando explique una transición o ayude a orientar; respetar la preferencia de movimiento reducido cuando esté disponible.
 - Resistir datos largos, vacíos, extremos y tablas con muchas filas sin perder legibilidad ni acceso a acciones.
 
+## Comportamiento responsive implementado en el shell
+
+La ventana principal aplica estos puntos de adaptación en función del ancho disponible:
+
+- Desde 1240 px: muestra navegación completa, workspace y panel contextual.
+- Entre 980 px y 1239 px: oculta el panel contextual para priorizar el área de trabajo.
+- Por debajo de 980 px: reduce la barra lateral a navegación compacta con etiquetas cortas, tooltips y nombres accesibles; también oculta el resumen de proyecto de la barra superior.
+- El tamaño mínimo inicial de la ventana es 860 × 600 px.
+- El workspace está contenido en un área desplazable, con desplazamiento vertical y horizontal cuando el contenido lo requiere.
+
+Estos puntos son el primer nivel de adaptación del shell, no una certificación de que todas las pantallas estén terminadas para cualquier tamaño o densidad DPI. Cada pantalla y sus tablas, formularios y estados vacíos deben seguir pasando pruebas con contenido largo y ventanas pequeñas.
+
 ## Uso de las skills del repositorio
 
 Las guías de `ui/skills/` son referencias de diseño y revisión, no una autorización para cambiar la arquitectura aprobada. Deben adaptarse a una aplicación de escritorio PySide6. No se incorporan React, CSS, frameworks web, Swift ni dependencias móviles por seguir ejemplos de esas guías.
