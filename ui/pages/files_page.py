@@ -153,10 +153,10 @@ class FilesPage(QWidget):
             self,
         )
         dialog.exec()
-        if dialog.result is not None:
+        if dialog.preparation_result is not None:
             self.message_label.setText(
                 f"Preparación de {self.current_source_file.original_name}: "
-                f"{dialog.result.status.value}."
+                f"{dialog.preparation_result.status.value}."
             )
 
     def _update_enabled_state(self):
