@@ -66,7 +66,12 @@ class AnalysisEngine:
 
         groups = self._group_rows(dataset, request, column_indexes)
         records = []
-        warnings = []
+        warnings = list(dataset.warnings)
+        if dataset.blank_row_count:
+            warnings.append(
+                f"El dataset conserva {dataset.blank_row_count} fila(s) vacía(s); "
+                "se incluyeron sin descartarlas silenciosamente."
+            )
         for dimensions, row_indexes in groups:
             record = self._aggregate_group(
                 dataset,
