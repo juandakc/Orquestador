@@ -50,6 +50,7 @@ class PreparationResult:
     quality_report: DataQualityReport | None = None
     mapping_validation: MappingValidation | None = None
     warnings: tuple[str, ...] = ()
+    column_mappings: tuple[ColumnMapping, ...] = ()
 
     @property
     def ready_for_semantic_analysis(self) -> bool:
@@ -220,6 +221,7 @@ class DatasetPreparationService:
             quality_report=quality_report,
             mapping_validation=mapping_validation,
             warnings=profile.warnings,
+            column_mappings=column_mappings or (),
         )
 
     @staticmethod
@@ -235,6 +237,7 @@ class DatasetPreparationService:
         quality_report: DataQualityReport | None = None,
         mapping_validation: MappingValidation | None = None,
         warnings: tuple[str, ...] = (),
+        column_mappings: tuple[ColumnMapping, ...] = (),
     ) -> PreparationResult:
         return PreparationResult(
             status=status,
@@ -249,4 +252,5 @@ class DatasetPreparationService:
             quality_report=quality_report,
             mapping_validation=mapping_validation,
             warnings=tuple(warnings),
+            column_mappings=column_mappings,
         )
