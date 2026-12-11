@@ -43,12 +43,16 @@ En esta cadena de implementación (PR #35–#37, todavía sin fusionar en `main`
 4. La planificación de análisis de la interfaz utiliza el Gateway y no
    `core.agent_runtime.OllamaLocal`.
 
-La clase antigua `Ventana` sigue definida en `app.py` e importa el runtime
-anterior, pero `app.main()` no la instancia: crea `MainWindow(context)`.
-`core/agent_runtime.py` y `core/agents.py` conservan implementaciones legacy
-con adaptadores Ollama directos. No se consideran un bypass activo del flujo
-principal; deben migrarse o retirarse después de comprobar sus referencias y
-compatibilidad.
+La interfaz antigua `Ventana` y su worker `TrabajoAgente` fueron
+retirados del punto de entrada `app.py`. El archivo ahora solo inicializa
+`ApplicationContext` y abre `MainWindow(context)`; no importa ni instancia
+el runtime Ollama antiguo.
+
+Los módulos `core/agent_runtime.py` y `core/agents.py` siguen en el repositorio
+por compatibilidad con las pruebas históricas de `tests/test_core.py`. Conservan
+clientes Ollama directos y no forman parte del arranque moderno ni de la ruta
+actual de planificación IA. No se eliminan en este cambio: su retirada exige
+una migración separada de pruebas y confirmar que no hay consumidores externos.
 
 La integración del Gateway con `ApplicationContext` existe y la configuración
 v1 se migra a v2 con Ollama local seleccionado y modelo vacío. Esa migración
@@ -89,8 +93,9 @@ no forma parte de la ruta de arranque principal.
 
 ## Próximo paso recomendado
 
-1. Auditar referencias de `Ventana`, `AgenteRuntime`, `core/agent_runtime.py`
-   y `core/agents.py` en código, tests y puntos de entrada empaquetados.
+1. Completar el inventario de consumidores de `core/agent_runtime.py` y
+   `core/agents.py`, incluidos posibles consumidores externos no visibles en
+   este repositorio.
 2. Con esa evidencia, decidir si el código legacy se migra a través del Gateway
    o se retira de forma controlada. No asumir que está activo ni borrarlo sin
    comprobar consumidores.

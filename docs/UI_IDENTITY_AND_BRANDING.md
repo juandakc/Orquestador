@@ -12,6 +12,8 @@ La aplicación de escritorio PySide6 utiliza su propio sistema de diseño centra
 
 En esta cadena de implementación, el arranque registra tanto el nombre de aplicación como el nombre de organización de Qt como `Orquestador`. Ningún perfil de cliente debe cambiar esa identidad ni los espacios de configuración del producto.
 
+El antiguo formulario de escritorio específico de Marina Vital fue retirado de `app.py`; el punto de entrada ya no define una segunda ventana ni un worker de informes paralelo. La marca del cliente se mantiene únicamente en los servicios de generación de entregables.
+
 La ventana principal y sus elementos de navegación no deben:
 - Cargar el logo, los colores, las tipografías o las plantillas de un cliente.
 - Depender de `BrandProfile`, `BrandStyle` o de la configuración de branding de un proyecto.
