@@ -85,6 +85,18 @@ class HistoryPageTests(unittest.TestCase):
         self.page = HistoryPage(self.context.work_history)
         self.addCleanup(self.page.close)
 
+    def test_history_page_explains_when_project_has_no_activity(self):
+        empty_project = self.context.projects.create_project("Proyecto nuevo")
+
+        self.page.set_project(empty_project)
+
+        self.assertEqual(self.page.run_table.rowCount(), 0)
+        self.assertEqual(self.page.report_table.rowCount(), 0)
+        self.assertIn(
+            "aún no tiene actividad",
+            self.page.status_label.text().casefold(),
+        )
+
     def test_history_page_lists_analysis_runs_and_final_reports(self):
         self.page.set_project(self.project)
 
