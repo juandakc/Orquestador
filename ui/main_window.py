@@ -60,7 +60,7 @@ class MainWindow(QMainWindow):
         self.current_page = "home"
         self.setWindowTitle("Orquestador | Análisis empresarial")
         self.resize(1480, 900)
-        self.setMinimumSize(1120, 700)
+        self.setMinimumSize(860, 600)
 
         self.setStyleSheet(build_stylesheet())
 
@@ -106,6 +106,9 @@ class MainWindow(QMainWindow):
         for page_key, label in NAVIGATION:
             button = QPushButton(label)
             button.setObjectName("navigationButton")
+            button.setAccessibleName(label)
+            button.setToolTip(label)
+            button.setProperty("compact", False)
             button.setProperty("active", False)
             button.clicked.connect(
                 lambda checked=False, key=page_key: self.navigate(key)
@@ -331,6 +334,39 @@ class MainWindow(QMainWindow):
             "Respaldo restaurado. "
             f"Copia de seguridad previa: {result.safety_backup.path.name}."
         )
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not hasattr(self, "context_panel"):
+            return
+
+        width = event.size().width()
+        show_context = width >= 1240
+        compact_navigation = width < 980
+
+        self.context_panel.setVisible(show_context)
+        self.sidebar.setFixedWidth(76 if compact_navigation else 238)
+
+        compact_labels = {
+            "home": "IN",
+            "projects": "PR",
+            "data": "DA",
+            "analysis": "AN",
+            "reports": "IF",
+            "history": "HI",
+            "settings": "CO",
+        }
+        labels = dict(NAVIGATION)
+        for page_key, button in self.navigation_buttons.items():
+            button.setText(
+                compact_labels[page_key]
+                if compact_navigation
+                else labels[page_key]
+            )
+            button.setToolTip(labels[page_key] if compact_navigation else "")
+            button.setProperty("compact", compact_navigation)
+            button.style().unpolish(button)
+            button.style().polish(button)
 
     def closeEvent(self, event):
         if self.pages["settings"].operation_in_progress:
