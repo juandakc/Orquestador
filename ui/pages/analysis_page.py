@@ -2,7 +2,7 @@
 
 import re
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -45,6 +45,8 @@ FILTER_OPERATOR_LABELS = {
 
 class AnalysisPage(QWidget):
     """Configura métricas y agrupación; nunca expone como verificado un resultado no auditado."""
+
+    analysis_completed = Signal(object)
 
     def __init__(self, analysis_workflow, parent=None):
         super().__init__(parent)
@@ -142,6 +144,7 @@ class AnalysisPage(QWidget):
     def set_preparation(self, preparation):
         """Recibe exclusivamente el resultado de preparación generado en Datos."""
         self.preparation = preparation
+        self.analysis_completed.emit(None)
         self.last_result = None
         self.last_request = None
         self.result_table.clear()
@@ -427,6 +430,7 @@ class AnalysisPage(QWidget):
     def run_analysis(self):
         """Ejecuta análisis + auditoría; resultados fallidos nunca quedan visibles como verificados."""
         self.last_result = None
+        self.analysis_completed.emit(None)
         self.result_table.clear()
         self.result_table.setRowCount(0)
         self.result_table.setColumnCount(0)
