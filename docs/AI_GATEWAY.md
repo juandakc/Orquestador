@@ -16,8 +16,9 @@ remain separate until a later integration task.
 `RuntimeConfig.ai_provider_id` selects a registered provider and
 `RuntimeConfig.ai_model` selects its model. Version-1 configuration is upgraded
 to version 2 with `ollama` selected and no model preselected. The Ollama adapter
-connects only to `127.0.0.1`, disables proxy use, and bounds request/response
-sizes and request timeout.
+connects only to `127.0.0.1`, disables proxy use and HTTP redirects, and bounds
+request/response sizes and request timeout. Redirects are rejected so a local
+service cannot redirect prompt-bearing requests to another host.
 
 External providers are disabled by default. Enabling them in configuration is
 not sufficient to send data: every external call also requires an injected
