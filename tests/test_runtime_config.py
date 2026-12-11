@@ -77,7 +77,7 @@ class RuntimeConfigTests(unittest.TestCase):
     def test_database_schema_migrates_to_runtime_configuration(self):
         database = SQLiteDatabase(self.paths.database_path)
 
-        self.assertEqual(database.schema_version, 3)
+        self.assertEqual(database.schema_version, 4)
 
     def test_corrupt_persisted_configuration_fails_closed(self):
         database = SQLiteDatabase(self.paths.database_path)
