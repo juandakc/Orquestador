@@ -2,16 +2,19 @@
 
 import re
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -21,6 +24,8 @@ from PySide6.QtWidgets import (
 
 from core.ingestion.preparation import PreparationStatus
 from core.ingestion.semantic_mapping import ColumnMapping
+from ui.table_style import configure_data_table
+from ui.error_messages import safe_error_message
 
 
 SEMANTIC_TYPES = (
@@ -50,7 +55,23 @@ class PreparationDialog(QDialog):
         self._sheet_metadata = {}
 
         self.setWindowTitle(f"Preparar datos · {source_file.original_name}")
+        self.setMinimumSize(760, 560)
         self.resize(980, 720)
+
+        outer_layout = QVBoxLayout(self)
+        self.scroll_area = QScrollArea(self)
+        self.scroll_area.setObjectName("preparationScroll")
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.scroll_area.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setSpacing(12)
 
         self.status_label = QLabel("Inspecciona el archivo para revisar sus hojas.")
         self.status_label.setWordWrap(True)
@@ -71,6 +92,7 @@ class PreparationDialog(QDialog):
         self.profile_label.setWordWrap(True)
         self.quality_list = QListWidget()
         self.mapping_table = QTableWidget(0, 6)
+        configure_data_table(self.mapping_table)
         self.mapping_table.setHorizontalHeaderLabels(
             ("Columna fuente", "Nombre semántico", "Tipo", "Rol", "Moneda ISO", "Confirmar")
         )
@@ -80,8 +102,6 @@ class PreparationDialog(QDialog):
         self.validate_button.setEnabled(False)
         self.close_button = QPushButton("Cerrar")
 
-        layout = QVBoxLayout(self)
-        layout.setSpacing(12)
         layout.addWidget(QLabel("1. Inspección de la fuente"))
         layout.addWidget(self.status_label)
         layout.addWidget(self.inspect_button)
@@ -100,11 +120,14 @@ class PreparationDialog(QDialog):
         layout.addWidget(QLabel("3. Significado de las columnas"))
         layout.addWidget(self.mapping_table, 2)
 
+        self.scroll_area.setWidget(content)
+        outer_layout.addWidget(self.scroll_area, 1)
+
         actions = QHBoxLayout()
         actions.addWidget(self.validate_button)
         actions.addStretch(1)
         actions.addWidget(self.close_button)
-        layout.addLayout(actions)
+        outer_layout.addLayout(actions)
 
         self.inspect_button.clicked.connect(self.inspect_source)
         self.sheet_combo.currentIndexChanged.connect(self._on_sheet_changed)
@@ -122,7 +145,13 @@ class PreparationDialog(QDialog):
                 source_display_name=self.source_file.original_name,
             )
         except (OSError, ValueError) as exc:
-            self.status_label.setText(f"No se pudo inspeccionar el archivo: {exc}")
+            self.status_label.setText(
+                "No se pudo inspeccionar el archivo: "
+                + safe_error_message(
+                    exc,
+                    "Verifica que el archivo siga disponible y tengas permisos de lectura.",
+                )
+            )
             return None
 
         self.sheet_combo.blockSignals(True)
@@ -197,7 +226,13 @@ class PreparationDialog(QDialog):
                 source_display_name=self.source_file.original_name,
             )
         except (OSError, ValueError) as exc:
-            self.status_label.setText(f"No se pudo construir el dataset: {exc}")
+            self.status_label.setText(
+                "No se pudo construir el dataset: "
+                + safe_error_message(
+                    exc,
+                    "Verifica la disponibilidad del archivo y vuelve a intentarlo.",
+                )
+            )
             return None
 
         if self.preparation_result.dataset is None:
@@ -327,7 +362,13 @@ class PreparationDialog(QDialog):
                 source_display_name=self.source_file.original_name,
             )
         except (OSError, ValueError) as exc:
-            self.status_label.setText(f"No se pudieron validar los mappings: {exc}")
+            self.status_label.setText(
+                "No se pudieron validar los mappings: "
+                + safe_error_message(
+                    exc,
+                    "Revisa las asignaciones de columnas e inténtalo nuevamente.",
+                )
+            )
             return None
 
         validation = self.preparation_result.mapping_validation

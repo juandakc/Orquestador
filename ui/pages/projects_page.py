@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.error_messages import safe_error_message
+
 
 class ProjectsPage(QWidget):
     project_selected = Signal(object)
@@ -59,8 +61,10 @@ class ProjectsPage(QWidget):
         for project in self.project_service.list_projects():
             item = QListWidgetItem(project.name)
             item.setData(Qt.ItemDataRole.UserRole, project.id)
+            tooltip = project.name
             if project.description:
-                item.setToolTip(project.description)
+                tooltip = f"{project.name}\n{project.description}"
+            item.setToolTip(tooltip)
             self.project_list.addItem(item)
 
     def create_project(self):
@@ -70,7 +74,12 @@ class ProjectsPage(QWidget):
                 self.description_input.text(),
             )
         except (ValueError, OSError) as exc:
-            self.message_label.setText(str(exc))
+            self.message_label.setText(
+                safe_error_message(
+                    exc,
+                    "No se pudo crear el proyecto por un problema de almacenamiento local.",
+                )
+            )
             return None
         self.name_input.clear()
         self.description_input.clear()

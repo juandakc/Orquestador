@@ -3,6 +3,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -139,6 +140,22 @@ class AnalysisPageTests(unittest.TestCase):
         self.assertIs(observed[0][0], result)
         self.assertEqual(observed[0][1], self.page.last_request)
         self.assertTrue(result.reportable)
+
+    def test_analysis_failures_do_not_expose_local_paths_or_exception_details(self):
+        self.page.set_preparation(self.preparation)
+        self.page.group_combo.setCurrentIndex(1)
+        marker = "PRIVATE_PATH_C_Users_analyst_source_file"
+
+        with patch.object(
+            self.context.analysis_workflow,
+            "execute",
+            side_effect=OSError(f"cannot read {marker}"),
+        ):
+            result = self.page.run_analysis()
+
+        self.assertIsNone(result)
+        self.assertNotIn(marker, self.page.status_label.text())
+        self.assertIn("Revisa los datos", self.page.status_label.text())
 
     def test_analysis_is_blocked_until_a_prepared_dataset_is_supplied(self):
         self.page.run_analysis()

@@ -105,6 +105,8 @@ class ReportsPageTests(unittest.TestCase):
         self.page.generate_preview()
 
         self.assertTrue(self.page.preview.path.is_file())
+        self.assertIn(self.page.preview.path.name, self.page.preview_label.text())
+        self.assertNotIn(str(self.page.preview.path.parent), self.page.preview_label.text())
         self.assertTrue(self.page.preview.draft)
         self.assertFalse(self.page.finalize_button.isEnabled())
 
@@ -117,8 +119,26 @@ class ReportsPageTests(unittest.TestCase):
         artifact = self.page.finalize_report()
 
         self.assertTrue(artifact.path.is_file())
+        self.assertIn(artifact.path.name, self.page.artifact_label.text())
+        self.assertNotIn(str(artifact.path.parent), self.page.artifact_label.text())
         self.assertFalse(artifact.draft)
         self.assertEqual(self.page.artifact, artifact)
+
+    def test_report_preview_storage_errors_do_not_expose_local_paths(self):
+        self.page.set_workflow_result(self.workflow_result)
+        self.page.build_business_intelligence()
+        marker = "PRIVATE_PATH_C_Users_analyst_reports_preview"
+
+        with patch.object(
+            self.page.report_generator,
+            "preview",
+            side_effect=OSError(f"cannot write {marker}"),
+        ):
+            result = self.page.generate_preview()
+
+        self.assertIsNone(result)
+        self.assertNotIn(marker, self.page.status_label.text())
+        self.assertIn("Verifica los permisos", self.page.status_label.text())
 
     def test_changing_format_invalidates_preview_and_requires_new_review(self):
         self.page.set_workflow_result(self.workflow_result)

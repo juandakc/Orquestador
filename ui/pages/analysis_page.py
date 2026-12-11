@@ -36,6 +36,7 @@ from core.analytics.models import (
     MetricOperation,
 )
 from core.analytics.workflow import WorkflowStatus
+from ui.table_style import configure_data_table
 
 
 logger = logging.getLogger(__name__)
@@ -191,6 +192,7 @@ class AnalysisPage(QWidget):
         layout.addLayout(metric_heading)
 
         self.metric_table = QTableWidget(0, 4)
+        configure_data_table(self.metric_table)
         self.metric_table.setHorizontalHeaderLabels(
             ("Nombre", "Columna", "Operación", "Acción")
         )
@@ -204,6 +206,7 @@ class AnalysisPage(QWidget):
         filter_heading.addWidget(self.add_filter_button)
         layout.addLayout(filter_heading)
         self.filter_table = QTableWidget(0, 4)
+        configure_data_table(self.filter_table)
         self.filter_table.setHorizontalHeaderLabels(
             ("Columna", "Condición", "Valor", "Acción")
         )
@@ -227,6 +230,7 @@ class AnalysisPage(QWidget):
 
         layout.addWidget(QLabel("Resultados"))
         self.result_table = QTableWidget(0, 0)
+        configure_data_table(self.result_table)
         self.result_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.result_table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.result_table, 1)
@@ -840,7 +844,13 @@ class AnalysisPage(QWidget):
             result = self.analysis_workflow.execute(self.preparation, request)
             self.analysis_attempted.emit(result, request)
         except Exception as exc:
-            self.status_label.setText(f"No se pudo completar el análisis: {exc}")
+            logger.error(
+                "Analysis execution failed error_type=%s",
+                type(exc).__name__,
+            )
+            self.status_label.setText(
+                "No se pudo completar el análisis. Revisa los datos e inténtalo nuevamente."
+            )
             self.run_button.setEnabled(True)
             return None
         finally:

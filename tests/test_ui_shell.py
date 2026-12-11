@@ -10,12 +10,17 @@ import zipfile
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QMessageBox,
+    QTableWidget,
+)
 
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
 from ui.main_window import MainWindow
-from ui.pages.backups_page import BackupsPage
+from ui.pages.backups_page import BackupsPage, _BackupTask
 
 
 class DesktopShellTests(unittest.TestCase):
@@ -48,6 +53,115 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertEqual(set(self.window.pages), expected)
         self.assertEqual(self.window.navigation_buttons.keys(), expected)
+
+    def test_layout_adapts_to_medium_and_compact_window_widths(self):
+        self.window.show()
+        self.window.resize(1100, 760)
+        QApplication.processEvents()
+
+        self.assertTrue(self.window.context_panel.isHidden())
+        self.assertEqual(self.window.sidebar.width(), 238)
+        self.assertFalse(self.window.project_summary.isHidden())
+        self.assertIs(
+            self.window.workspace_scroll.widget(),
+            self.window.page_stack,
+        )
+
+        self.window.resize(900, 680)
+        QApplication.processEvents()
+
+        self.assertTrue(self.window.context_panel.isHidden())
+        self.assertEqual(self.window.sidebar.width(), 76)
+        compact_home = self.window.navigation_buttons["home"]
+        self.assertEqual(compact_home.text(), "")
+        self.assertFalse(compact_home.icon().isNull())
+        self.assertEqual(compact_home.accessibleName(), "Inicio")
+        self.assertEqual(self.window.product_identity.text(), "O")
+        self.assertEqual(self.window.product_identity.toolTip(), "Orquestador")
+        self.assertTrue(self.window.sidebar_footer.isHidden())
+        self.assertTrue(self.window.project_summary.isHidden())
+        self.assertEqual(
+            self.window.navigation_buttons["home"].toolTip(),
+            "Inicio",
+        )
+
+    def test_responsive_breakpoints_and_minimum_window_size_are_enforced(self):
+        self.window.show()
+
+        self.window.resize(980, 680)
+        QApplication.processEvents()
+        self.assertEqual(self.window.sidebar.width(), 238)
+
+        self.window.resize(979, 680)
+        QApplication.processEvents()
+        self.assertEqual(self.window.sidebar.width(), 76)
+
+        self.window.resize(1239, 760)
+        QApplication.processEvents()
+        self.assertTrue(self.window.context_panel.isHidden())
+
+        self.window.resize(1240, 760)
+        QApplication.processEvents()
+        self.assertFalse(self.window.context_panel.isHidden())
+
+        self.window.resize(800, 500)
+        QApplication.processEvents()
+        self.assertGreaterEqual(self.window.width(), 860)
+        self.assertGreaterEqual(self.window.height(), 600)
+
+    def test_long_project_name_remains_available_in_summary_tooltip(self):
+        project_name = "Cierre financiero trimestral y conciliación de cartera"
+        project = self.context.projects.create_project(project_name)
+        self.window._on_project_selected(project)
+        self.window.show()
+
+        self.window.resize(1100, 760)
+        QApplication.processEvents()
+        self.assertEqual(self.window.project_summary.toolTip(), project_name)
+
+        self.window.resize(900, 680)
+        QApplication.processEvents()
+        self.assertTrue(self.window.project_summary.isHidden())
+        self.assertEqual(self.window.project_summary.toolTip(), project_name)
+
+    def test_layout_restores_full_navigation_and_context_panel(self):
+        self.window.show()
+        self.window.resize(900, 680)
+        QApplication.processEvents()
+        self.assertTrue(self.window.context_panel.isHidden())
+
+        self.window.resize(1400, 850)
+        QApplication.processEvents()
+
+        self.assertFalse(self.window.context_panel.isHidden())
+        self.assertEqual(self.window.sidebar.width(), 238)
+        full_home = self.window.navigation_buttons["home"]
+        self.assertEqual(full_home.text(), "Inicio")
+        self.assertFalse(full_home.icon().isNull())
+        self.assertEqual(full_home.accessibleName(), "Inicio")
+
+    def test_all_data_tables_use_consistent_compact_readable_behavior(self):
+        tables = [
+            table
+            for page in self.window.pages.values()
+            for table in page.findChildren(QTableWidget)
+        ]
+
+        self.assertEqual(len(tables), 7)
+        for table in tables:
+            with self.subTest(table=table.objectName() or type(table).__name__):
+                self.assertTrue(table.alternatingRowColors())
+                self.assertFalse(table.wordWrap())
+                self.assertFalse(table.showGrid())
+                self.assertEqual(
+                    table.horizontalScrollMode(),
+                    QAbstractItemView.ScrollMode.ScrollPerPixel,
+                )
+                self.assertEqual(
+                    table.verticalScrollMode(),
+                    QAbstractItemView.ScrollMode.ScrollPerPixel,
+                )
+                self.assertTrue(table.verticalHeader().isHidden())
 
     def test_navigation_changes_the_active_workspace_page(self):
         self.window.navigate("analysis")
@@ -83,6 +197,76 @@ class DesktopShellTests(unittest.TestCase):
         self.assertEqual(page.file_list.count(), 1)
         self.assertEqual(self.window.current_source_file.id, registered.id)
 
+    def test_long_source_file_name_remains_available_in_its_tooltip(self):
+        project = self.context.projects.create_project("Fuentes")
+        filename = (
+            "Informe_financiero_consolidado_cuentas_por_cobrar_y_pagar_"
+            "cierre_anual_2026_version_final.csv"
+        )
+        source = Path(self.temp_dir.name) / filename
+        source.write_text("Estado,Importe\\nPagadas,100\\n", encoding="utf-8")
+        page = self.window.pages["data"]
+        page.set_project(project)
+        page.import_source_file(source)
+
+        self.assertIn(filename, page.file_list.item(0).toolTip())
+
+    def test_project_creation_does_not_expose_local_storage_paths(self):
+        page = self.window.pages["projects"]
+        page.name_input.setText("Proyecto de prueba")
+        marker = "PRIVATE_PATH_C_Users_analyst_projects_sqlite3"
+
+        with patch.object(
+            self.context.projects,
+            "create_project",
+            side_effect=OSError(f"cannot write {marker}"),
+        ):
+            result = page.create_project()
+
+        self.assertIsNone(result)
+        self.assertNotIn(marker, page.message_label.text())
+        self.assertIn("No se pudo crear", page.message_label.text())
+
+    def test_long_project_name_remains_available_in_project_list_tooltip(self):
+        name = (
+            "Consolidación financiera regional de cuentas por cobrar "
+            "y conciliación intercompañías del cierre anual 2026"
+        )
+        page = self.window.pages["projects"]
+        page.name_input.setText(name)
+        project = page.create_project()
+
+        item = page.project_list.item(0)
+        self.assertEqual(item.text(), name)
+        self.assertIn(name, item.toolTip())
+
+    def test_file_import_does_not_expose_local_storage_paths(self):
+        project = self.context.projects.create_project("Importación")
+        page = self.window.pages["data"]
+        page.set_project(project)
+        marker = "PRIVATE_PATH_C_Users_analyst_source_csv"
+        source_path = Path(self.temp_dir.name) / "source.csv"
+
+        with (
+            patch(
+                "ui.pages.files_page.QFileDialog.getOpenFileName",
+                return_value=(str(source_path), "CSV (*.csv)"),
+            ),
+            patch(
+                "ui.pages.files_page.QMessageBox.warning"
+            ) as warning,
+            patch.object(
+                self.context.source_files,
+                "register_source_file",
+                side_effect=OSError(f"cannot read {marker}"),
+            ),
+        ):
+            page._choose_file()
+
+        message = warning.call_args.args[2]
+        self.assertNotIn(marker, message)
+        self.assertIn("Verifica que exista", message)
+
     def test_data_page_has_an_explicit_empty_state_without_project(self):
         page = self.window.pages["data"]
         page.set_project(None)
@@ -99,6 +283,10 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertIsInstance(page, BackupsPage)
         self.assertEqual(page.backup_table.rowCount(), 2)
+        for row in range(page.backup_table.rowCount()):
+            tooltip = page.backup_table.item(row, 4).toolTip()
+            self.assertEqual(tooltip, "Archivo de respaldo almacenado localmente.")
+            self.assertNotIn(str(self.paths.root), tooltip)
         self.assertIn(
             "Manual",
             {page.backup_table.item(row, 2).text() for row in range(2)},
@@ -178,6 +366,66 @@ class DesktopShellTests(unittest.TestCase):
         self.assertIn("No se pudo guardar", page.config_status_label.text())
         self.assertNotIn("Configuración guardada", page.config_status_label.text())
 
+    def test_settings_page_does_not_expose_persistence_exception_details(self):
+        page = self.window.pages["settings"]
+        self._wait_for_backup_task(page)
+        marker = "PRIVATE_PATH_C_Users_analyst_database_sqlite3"
+        page.backup_interval_input.setValue(8)
+
+        with self.assertLogs("ui.pages.backups_page", level="WARNING") as captured:
+            with patch.object(
+                self.context.config_store,
+                "save",
+                side_effect=sqlite3.OperationalError(
+                    f"database is locked: {marker}"
+                ),
+            ):
+                page.save_configuration()
+
+        self.assertNotIn(marker, page.config_status_label.text())
+        self.assertIn("No se pudo guardar", page.config_status_label.text())
+        self.assertNotIn(marker, "\\n".join(captured.output))
+
+    def test_backup_task_does_not_expose_exception_details(self):
+        marker = "PRIVATE_PATH_C_Users_analyst_database_sqlite3"
+        task = _BackupTask(
+            "create",
+            lambda: (_ for _ in ()).throw(OSError(f"cannot access {marker}")),
+        )
+        failures = []
+        task.failed.connect(
+            lambda operation, message: failures.append((operation, message))
+        )
+
+        with self.assertLogs("ui.pages.backups_page", level="WARNING") as captured:
+            task.run()
+
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0][0], "create")
+        self.assertNotIn(marker, failures[0][1])
+        self.assertNotIn(marker, "\\n".join(captured.output))
+        self.assertIn("No se pudo", failures[0][1])
+
+    def test_backup_task_sanitizes_unexpected_exception_details(self):
+        marker = "PRIVATE_TOKEN_or_internal_stack_detail"
+        task = _BackupTask(
+            "restore",
+            lambda: (_ for _ in ()).throw(RuntimeError(marker)),
+        )
+        failures = []
+        task.failed.connect(
+            lambda operation, message: failures.append((operation, message))
+        )
+
+        with self.assertLogs("ui.pages.backups_page", level="ERROR") as captured:
+            task.run()
+
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0][0], "restore")
+        self.assertNotIn(marker, failures[0][1])
+        self.assertNotIn(marker, "\\n".join(captured.output))
+        self.assertIn("error inesperado", failures[0][1].lower())
+
     def test_settings_page_displays_corrupt_backup_and_disables_restoration(self):
         backup = self.context.backup_service.create_backup(reason="manual")
         with zipfile.ZipFile(backup.path, "a") as archive:
@@ -201,6 +449,11 @@ class DesktopShellTests(unittest.TestCase):
         )
         page.backup_table.selectRow(invalid_row)
         self.assertFalse(page.restore_button.isEnabled())
+        integrity_tooltip = page.backup_table.item(invalid_row, 3).toolTip()
+        self.assertEqual(
+            integrity_tooltip,
+            "El archivo no superó la verificación de integridad.",
+        )
 
     @staticmethod
     def _wait_for_backup_task(page):

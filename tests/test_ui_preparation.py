@@ -1,11 +1,12 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QScrollArea
 
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
@@ -38,6 +39,35 @@ class PreparationDialogTests(unittest.TestCase):
             self.source_file,
         )
         self.addCleanup(self.dialog.close)
+
+    def test_preparation_content_is_scrollable_on_compact_displays(self):
+        scroll = self.dialog.findChild(QScrollArea, "preparationScroll")
+
+        self.assertIsNotNone(scroll)
+        self.assertTrue(scroll.widgetResizable())
+        self.assertEqual(self.dialog.minimumWidth(), 760)
+        self.assertEqual(self.dialog.minimumHeight(), 560)
+
+    def test_mapping_table_uses_the_shared_readable_table_behavior(self):
+        table = self.dialog.mapping_table
+
+        self.assertTrue(table.alternatingRowColors())
+        self.assertFalse(table.wordWrap())
+        self.assertFalse(table.showGrid())
+        self.assertTrue(table.verticalHeader().isHidden())
+
+    def test_source_inspection_does_not_expose_local_path_errors(self):
+        marker = "PRIVATE_PATH_C_Users_analyst_managed_source_xlsx"
+        with patch.object(
+            self.context.dataset_preparation,
+            "prepare",
+            side_effect=OSError(f"cannot open {marker}"),
+        ):
+            result = self.dialog.inspect_source()
+
+        self.assertIsNone(result)
+        self.assertNotIn(marker, self.dialog.status_label.text())
+        self.assertIn("No se pudo inspeccionar", self.dialog.status_label.text())
 
     def test_inspection_and_dataset_build_require_explicit_sheet_and_header(self):
         self.dialog.inspect_source()

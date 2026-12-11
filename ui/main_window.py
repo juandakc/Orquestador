@@ -1,20 +1,20 @@
-"""Ventana principal: sidebar fijo, workspace central y panel contextual."""
+"""Ventana principal con navegación adaptativa y workspace central."""
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QPushButton,
+    QScrollArea,
+    QStyle,
     QStackedWidget,
     QVBoxLayout,
     QMessageBox,
     QWidget,
 )
 
-from core.branding.service import BrandStyle
 from core.platform.work_history import (
     HistoryConflictError,
     HistoryIntegrityError,
@@ -28,6 +28,7 @@ from ui.pages.backups_page import BackupsPage
 from ui.pages.home_page import HomePage
 from ui.pages.projects_page import ProjectsPage
 from ui.pages.reports_page import ReportsPage
+from ui.error_messages import safe_error_message
 from ui.theme import build_stylesheet
 
 
@@ -62,10 +63,9 @@ class MainWindow(QMainWindow):
         self.current_page = "home"
         self.setWindowTitle("Orquestador | Análisis empresarial")
         self.resize(1480, 900)
-        self.setMinimumSize(1120, 700)
+        self.setMinimumSize(860, 600)
 
-        self.brand_profile = self._load_brand_profile()
-        self.setStyleSheet(build_stylesheet(self.brand_profile.default_style))
+        self.setStyleSheet(build_stylesheet())
 
         root = QWidget()
         root_layout = QHBoxLayout(root)
@@ -88,23 +88,6 @@ class MainWindow(QMainWindow):
             self._on_project_selected(None)
         self.navigate("home")
 
-    def _load_brand_profile(self):
-        try:
-            config = self.context.config_store.load()
-            return self.context.branding_service.get_profile(config.branding_profile)
-        except (ValueError, OSError):
-            from core.branding.service import BrandProfile
-            from pathlib import Path
-
-            return BrandProfile(
-                profile_id="fallback",
-                company_name="Orquestador",
-                logo_path=Path(),
-                excel_template_path=Path(),
-                version="fallback",
-                default_style=BrandStyle(),
-            )
-
     def _build_sidebar(self):
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
@@ -113,31 +96,34 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(12, 18, 12, 18)
         layout.setSpacing(8)
 
-        logo_label = QLabel()
-        logo_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        if self.brand_profile.logo_path.is_file():
-            pixmap = QPixmap(str(self.brand_profile.logo_path))
-            logo_label.setPixmap(
-                pixmap.scaled(
-                    190,
-                    72,
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-            )
-        else:
-            logo_label.setText(self.brand_profile.company_name)
-            logo_label.setObjectName("sidebarBrand")
-        layout.addWidget(logo_label)
+        self.product_identity = QLabel("ORQUESTADOR")
+        self.product_identity.setObjectName("productIdentity")
+        self.product_identity.setAccessibleName("Orquestador")
+        self.product_identity.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.product_identity)
         separator = QFrame()
         separator.setFrameShape(QFrame.Shape.HLine)
-        separator.setStyleSheet("color: #36516D;")
+        separator.setStyleSheet("color: #E5E7EB;")
         layout.addWidget(separator)
 
+        navigation_icons = {
+            "home": QStyle.StandardPixmap.SP_DirHomeIcon,
+            "projects": QStyle.StandardPixmap.SP_DirIcon,
+            "data": QStyle.StandardPixmap.SP_DriveHDIcon,
+            "analysis": QStyle.StandardPixmap.SP_ComputerIcon,
+            "reports": QStyle.StandardPixmap.SP_FileIcon,
+            "history": QStyle.StandardPixmap.SP_BrowserReload,
+            "settings": QStyle.StandardPixmap.SP_FileDialogDetailedView,
+        }
         self.navigation_buttons = {}
         for page_key, label in NAVIGATION:
             button = QPushButton(label)
             button.setObjectName("navigationButton")
+            button.setAccessibleName(label)
+            button.setToolTip(label)
+            button.setIcon(self.style().standardIcon(navigation_icons[page_key]))
+            button.setIconSize(QSize(18, 18))
+            button.setProperty("compact", False)
             button.setProperty("active", False)
             button.clicked.connect(
                 lambda checked=False, key=page_key: self.navigate(key)
@@ -146,10 +132,10 @@ class MainWindow(QMainWindow):
             layout.addWidget(button)
         layout.addStretch(1)
 
-        footer = QLabel("ORQUESTADOR\nAnálisis con evidencia")
-        footer.setStyleSheet("color: #AAB8C8; padding: 8px;")
-        footer.setAlignment(Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(footer)
+        self.sidebar_footer = QLabel("Análisis con evidencia")
+        self.sidebar_footer.setStyleSheet("color: #6B7280; padding: 8px;")
+        self.sidebar_footer.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.sidebar_footer)
         return sidebar
 
     def _build_workspace(self):
@@ -167,6 +153,8 @@ class MainWindow(QMainWindow):
         self.page_title.setObjectName("pageTitle")
         self.project_summary = QLabel("Sin proyecto seleccionado")
         self.project_summary.setObjectName("muted")
+        self.project_summary.setWordWrap(True)
+        self.project_summary.setMaximumWidth(360)
         topbar_layout.addWidget(self.page_title)
         topbar_layout.addStretch(1)
         topbar_layout.addWidget(self.project_summary)
@@ -197,7 +185,19 @@ class MainWindow(QMainWindow):
         }
         for page in self.pages.values():
             self.page_stack.addWidget(page)
-        layout.addWidget(self.page_stack, 1)
+
+        self.workspace_scroll = QScrollArea()
+        self.workspace_scroll.setObjectName("workspaceScroll")
+        self.workspace_scroll.setWidgetResizable(True)
+        self.workspace_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.workspace_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.workspace_scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.workspace_scroll.setWidget(self.page_stack)
+        layout.addWidget(self.workspace_scroll, 1)
         return workspace
 
     def _build_context_panel(self):
@@ -276,9 +276,9 @@ class MainWindow(QMainWindow):
         self.context_status.setText(
             "Estado: proyecto listo" if project else "Estado: esperando proyecto"
         )
-        self.project_summary.setText(
-            project.name if project else "Sin proyecto seleccionado"
-        )
+        summary = project.name if project else "Sin proyecto seleccionado"
+        self.project_summary.setText(summary)
+        self.project_summary.setToolTip(summary)
 
     def _on_source_file_selected(self, source_file):
         self.current_source_file = source_file
@@ -320,7 +320,13 @@ class MainWindow(QMainWindow):
             )
         except (HistoryValidationError, OSError, ValueError) as exc:
             self.current_analysis_run_id = None
-            self.context_status.setText(f"No se pudo guardar el historial: {exc}")
+            self.context_status.setText(
+                "No se pudo guardar el historial: "
+                + safe_error_message(
+                    exc,
+                    "Ocurrió un problema de almacenamiento local. Verifica los permisos e inténtalo nuevamente.",
+                )
+            )
             return
         self.current_analysis_run_id = run.id
         self.pages["history"].refresh()
@@ -350,7 +356,11 @@ class MainWindow(QMainWindow):
             ValueError,
         ) as exc:
             self.context_status.setText(
-                f"El informe se generó, pero no se pudo registrar en el historial: {exc}"
+                "El informe se generó, pero no se pudo registrar en el historial: "
+                + safe_error_message(
+                    exc,
+                    "Ocurrió un problema de almacenamiento local. Verifica los permisos e inténtalo nuevamente.",
+                )
             )
             return
         self.pages["history"].refresh()
@@ -363,6 +373,34 @@ class MainWindow(QMainWindow):
             "Respaldo restaurado. "
             f"Copia de seguridad previa: {result.safety_backup.path.name}."
         )
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not hasattr(self, "context_panel"):
+            return
+
+        width = event.size().width()
+        show_context = width >= 1240
+        compact_navigation = width < 980
+
+        self.context_panel.setVisible(show_context)
+        self.sidebar.setFixedWidth(76 if compact_navigation else 238)
+        self.product_identity.setText("O" if compact_navigation else "ORQUESTADOR")
+        self.product_identity.setToolTip(
+            "Orquestador" if compact_navigation else ""
+        )
+        self.sidebar_footer.setVisible(not compact_navigation)
+        self.project_summary.setVisible(width >= 980)
+        self.project_summary.setToolTip(self.project_summary.text())
+
+        labels = dict(NAVIGATION)
+        for page_key, button in self.navigation_buttons.items():
+            button.setText("" if compact_navigation else labels[page_key])
+            button.setToolTip(labels[page_key] if compact_navigation else "")
+            button.setAccessibleName(labels[page_key])
+            button.setProperty("compact", compact_navigation)
+            button.style().unpolish(button)
+            button.style().polish(button)
 
     def closeEvent(self, event):
         if self.pages["settings"].operation_in_progress:

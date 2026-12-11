@@ -136,6 +136,69 @@ class HistoryPageTests(unittest.TestCase):
         stored = self.context.work_history.list_report_artifacts(self.project.id)
         self.assertIn(second_artifact.artifact_id, {item.id for item in stored})
 
+    def test_history_storage_errors_do_not_expose_local_paths(self):
+        self.page.set_project(self.project)
+        marker = "PRIVATE_PATH_C_Users_analyst_history_sqlite3"
+
+        with patch.object(
+            self.context.work_history,
+            "list_analysis_runs",
+            side_effect=OSError(f"cannot read {marker}"),
+        ):
+            self.page.refresh()
+
+        self.assertNotIn(marker, self.page.status_label.text())
+        self.assertIn("almacenamiento local", self.page.status_label.text())
+
+    def test_report_verification_errors_do_not_expose_local_paths(self):
+        self.page.set_project(self.project)
+        self.page.report_table.selectRow(0)
+        marker = "PRIVATE_PATH_C_Users_analyst_report_pdf"
+
+        with patch.object(
+            self.context.work_history,
+            "verify_report_path",
+            side_effect=OSError(f"cannot access {marker}"),
+        ):
+            result = self.page.open_selected_report()
+
+        self.assertFalse(result)
+        self.assertNotIn(marker, self.page.status_label.text())
+        self.assertIn("almacenamiento local", self.page.status_label.text())
+
+    def test_main_window_does_not_expose_local_paths_when_saving_history(self):
+        window = MainWindow(self.context)
+        self.addCleanup(window.close)
+        window._on_project_selected(self.project)
+        window._on_source_file_selected(self.source_file)
+        marker = "PRIVATE_PATH_C_Users_analyst_history_write"
+
+        with patch.object(
+            self.context.work_history,
+            "record_analysis_run",
+            side_effect=OSError(f"cannot write {marker}"),
+        ):
+            window._on_analysis_attempted(self.workflow_result, self.request)
+
+        self.assertNotIn(marker, window.context_status.text())
+        self.assertIn("almacenamiento local", window.context_status.text())
+
+    def test_main_window_does_not_expose_local_paths_when_registering_reports(self):
+        window = MainWindow(self.context)
+        self.addCleanup(window.close)
+        window.current_analysis_run_id = self.run.id
+        marker = "PRIVATE_PATH_C_Users_analyst_report_registry"
+
+        with patch.object(
+            self.context.work_history,
+            "record_report_artifact",
+            side_effect=OSError(f"cannot write {marker}"),
+        ):
+            window._on_report_finalized(self.artifact)
+
+        self.assertNotIn(marker, window.context_status.text())
+        self.assertIn("almacenamiento local", window.context_status.text())
+
     def test_history_page_has_a_clear_empty_state_without_a_project(self):
         empty = HistoryPage(self.context.work_history)
         self.addCleanup(empty.close)
