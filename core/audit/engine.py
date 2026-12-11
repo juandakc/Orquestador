@@ -288,6 +288,13 @@ class AuditEngine:
                 "El informe de calidad no corresponde al mismo archivo, hoja y cantidad de filas auditados.",
             ))
             return
+        if not isinstance(quality_report.findings, tuple):
+            findings.append(AuditFinding(
+                "QUALITY_FINDINGS_INVALID",
+                FindingSeverity.BLOCKING,
+                "La colección de hallazgos del informe de calidad debe ser una tupla.",
+            ))
+            return
         for quality_finding in quality_report.findings:
             if not isinstance(quality_finding, DataQualityFinding):
                 findings.append(AuditFinding(
@@ -296,6 +303,11 @@ class AuditEngine:
                     "El informe de calidad contiene un hallazgo con estructura inválida.",
                 ))
                 continue
+            severity_key = (
+                quality_finding.severity.casefold()
+                if isinstance(quality_finding.severity, str)
+                else None
+            )
             severity = {
                 "blocking": FindingSeverity.BLOCKING,
                 "error": FindingSeverity.BLOCKING,
@@ -303,7 +315,7 @@ class AuditEngine:
                 "warning": FindingSeverity.WARNING,
                 "info": FindingSeverity.INFO,
                 "informational": FindingSeverity.INFO,
-            }.get(quality_finding.severity, FindingSeverity.BLOCKING)
+            }.get(severity_key, FindingSeverity.BLOCKING)
             normalized_code = re.sub(
                 r"[^A-Z0-9]+",
                 "_",
@@ -315,13 +327,27 @@ class AuditEngine:
                 and all(type(number) is int and number > 0 for number in quality_finding.row_numbers)
                 else ()
             )
+            evidence = (
+                quality_finding.evidence
+                if isinstance(quality_finding.evidence, tuple)
+                and all(isinstance(item, str) for item in quality_finding.evidence)
+                else ()
+            )
             findings.append(AuditFinding(
                 code=f"DATA_QUALITY_{normalized_code}",
                 severity=severity,
-                message=quality_finding.message,
+                message=(
+                    quality_finding.message
+                    if isinstance(quality_finding.message, str)
+                    else str(quality_finding.message)
+                ),
                 affected_row_numbers=row_numbers,
-                column_id=quality_finding.column_id,
-                evidence=quality_finding.evidence,
+                column_id=(
+                    quality_finding.column_id
+                    if isinstance(quality_finding.column_id, str)
+                    else None
+                ),
+                evidence=evidence,
             ))
 
     @staticmethod
