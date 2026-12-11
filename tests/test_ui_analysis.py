@@ -157,6 +157,16 @@ class AnalysisPageTests(unittest.TestCase):
         self.assertNotIn(marker, self.page.status_label.text())
         self.assertIn("Revisa los datos", self.page.status_label.text())
 
+    def test_ai_request_field_has_a_persistent_accessible_label(self):
+        self.assertIs(
+            self.page.plan_request_label.buddy(),
+            self.page.plan_request_input,
+        )
+        self.assertEqual(
+            self.page.plan_request_input.accessibleName(),
+            "Solicitud de análisis",
+        )
+
     def test_analysis_is_blocked_until_a_prepared_dataset_is_supplied(self):
         self.page.run_analysis()
 
