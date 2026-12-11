@@ -17,6 +17,7 @@ from .decimal_policy import (
 )
 from .errors import (
     AnalysisRequestError,
+    FilterEvaluationError,
     DatasetIntegrityError,
     MappingValidationError,
     NumericValueError,
@@ -29,6 +30,7 @@ from .models import (
     MetricOperation,
     MetricResult,
 )
+from .filtering import FilterEvaluator
 
 
 _NUMERIC_TYPES = frozenset({"number", "currency", "percentage"})
@@ -53,6 +55,11 @@ class AnalysisEngine:
             column.id: index for index, column in enumerate(dataset.columns)
         }
         self._validate_request(request, mapping_by_id)
+        included_row_indexes = FilterEvaluator.select_rows(
+            dataset,
+            mapping_by_id,
+            request.filters,
+        )
 
         numeric_columns = tuple(dict.fromkeys(
             metric.column_id
@@ -60,18 +67,34 @@ class AnalysisEngine:
             if metric.operation is not MetricOperation.COUNT
         ))
         numeric_values = {
-            column_id: self._parse_numeric_column(dataset, column_indexes[column_id])
+            column_id: self._parse_numeric_column(
+                dataset,
+                column_indexes[column_id],
+                included_row_indexes,
+            )
             for column_id in numeric_columns
         }
 
-        groups = self._group_rows(dataset, request, column_indexes)
+        groups = self._group_rows(
+            dataset,
+            request,
+            column_indexes,
+            included_row_indexes,
+        )
         records = []
         warnings = list(dataset.warnings)
         if dataset.blank_row_count:
             warnings.append(
                 f"El dataset conserva {dataset.blank_row_count} fila(s) vacía(s); "
-                "se incluyeron sin descartarlas silenciosamente."
+                "no se eliminaron durante la preparación."
             )
+        if len(included_row_indexes) < dataset.row_count:
+            warnings.append(
+                f"Los filtros confirmados excluyeron {dataset.row_count - len(included_row_indexes)} "
+                f"de {dataset.row_count} filas."
+            )
+        if not included_row_indexes:
+            warnings.append("Los filtros no seleccionaron ninguna fila.")
         for dimensions, row_indexes in groups:
             record = self._aggregate_group(
                 dataset,
@@ -89,7 +112,7 @@ class AnalysisEngine:
                 dataset,
                 request,
                 tuple((column_id, None) for column_id in request.group_by),
-                list(range(dataset.row_count)),
+                list(included_row_indexes),
                 column_indexes,
                 numeric_values,
                 warnings,
@@ -104,10 +127,11 @@ class AnalysisEngine:
             header_row_number=dataset.header_row_number,
             calculation_policy_version=DECIMAL_POLICY_VERSION,
             total_row_count=dataset.row_count,
-            included_row_count=dataset.row_count,
-            excluded_row_count=0,
+            included_row_count=len(included_row_indexes),
+            excluded_row_count=dataset.row_count - len(included_row_indexes),
             records=tuple(records),
             warnings=tuple(dict.fromkeys(warnings)),
+            applied_filters=request.filters,
         )
 
     @staticmethod
@@ -151,6 +175,7 @@ class AnalysisEngine:
             raise AnalysisRequestError("Las agrupaciones y métricas deben ser tuplas.")
         if not request.metrics:
             raise AnalysisRequestError("La solicitud debe incluir al menos una métrica.")
+        FilterEvaluator.validate(request.filters, mappings)
         if not isinstance(request.include_grand_total, bool):
             raise AnalysisRequestError("La opción de total general debe ser booleana.")
         if request.include_grand_total and not request.group_by:
@@ -209,17 +234,21 @@ class AnalysisEngine:
             raise AnalysisRequestError("La solicitud repite nombres de métricas.")
 
     @staticmethod
-    def _parse_numeric_column(dataset: Dataset, column_index: int) -> tuple[Decimal | None, ...]:
-        parsed = []
+    def _parse_numeric_column(
+        dataset: Dataset,
+        column_index: int,
+        included_row_indexes: tuple[int, ...],
+    ) -> tuple[Decimal | None, ...]:
+        parsed = [None] * dataset.row_count
         invalid_rows = []
         reasons = []
         column_id = dataset.columns[column_index].id
-        for row in dataset.rows:
+        for row_index in included_row_indexes:
+            row = dataset.rows[row_index]
             value = row.values[column_index] if column_index < len(row.values) else None
             try:
-                parsed.append(parse_decimal(value))
+                parsed[row_index] = parse_decimal(value)
             except DecimalInputError as exc:
-                parsed.append(None)
                 invalid_rows.append(row.source_row_number)
                 reasons.append(f"fila {row.source_row_number}: {exc}")
         if invalid_rows:
@@ -236,12 +265,14 @@ class AnalysisEngine:
         dataset: Dataset,
         request: AnalysisRequest,
         column_indexes: dict[str, int],
+        included_row_indexes: tuple[int, ...],
     ) -> list[tuple[tuple[tuple[str, object], ...], list[int]]]:
         if not request.group_by:
-            return [((), list(range(dataset.row_count)))]
+            return [((), list(included_row_indexes))]
 
         groups = {}
-        for row_index, row in enumerate(dataset.rows):
+        for row_index in included_row_indexes:
+            row = dataset.rows[row_index]
             values = tuple(
                 row.values[column_indexes[column_id]]
                 if column_indexes[column_id] < len(row.values)
