@@ -1,6 +1,6 @@
 """Conciliación de grupos y linaje de filas fuente."""
 
-from core.analytics.models import AnalysisRequest, AggregateRecord
+from core.analytics.models import AnalysisRequest
 from core.ingestion.dataset import Dataset
 
 from .models import AuditFinding, FindingSeverity
