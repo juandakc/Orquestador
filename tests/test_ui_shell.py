@@ -367,6 +367,11 @@ class DesktopShellTests(unittest.TestCase):
 
     def test_settings_page_discovers_and_selects_installed_local_models(self):
         page = self.window.pages["settings"]
+        self.assertEqual(
+            page.detect_models_button.accessibleName(),
+            "Detectar modelos locales de Ollama",
+        )
+        self.assertIn("servicio local", page.detect_models_button.toolTip())
         page.ollama_provider = FakeOllamaModelCatalog(
             ("qwen2.5:7b", "llama3.2:3b")
         )
