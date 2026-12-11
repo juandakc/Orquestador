@@ -200,6 +200,33 @@ class DesktopShellTests(unittest.TestCase):
         self.assertEqual(item.text(), name)
         self.assertIn(name, item.toolTip())
 
+    def test_file_import_does_not_expose_local_storage_paths(self):
+        project = self.context.projects.create_project("Importación")
+        page = self.window.pages["data"]
+        page.set_project(project)
+        marker = "PRIVATE_PATH_C_Users_analyst_source_csv"
+        source_path = Path(self.temp_dir.name) / "source.csv"
+
+        with (
+            patch(
+                "ui.pages.files_page.QFileDialog.getOpenFileName",
+                return_value=(str(source_path), "CSV (*.csv)"),
+            ),
+            patch(
+                "ui.pages.files_page.QMessageBox.warning"
+            ) as warning,
+            patch.object(
+                self.context.source_files,
+                "register_source_file",
+                side_effect=OSError(f"cannot read {marker}"),
+            ),
+        ):
+            page._choose_file()
+
+        message = warning.call_args.args[2]
+        self.assertNotIn(marker, message)
+        self.assertIn("No se pudo importar", message)
+
     def test_data_page_has_an_explicit_empty_state_without_project(self):
         page = self.window.pages["data"]
         page.set_project(None)
