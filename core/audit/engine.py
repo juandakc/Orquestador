@@ -18,7 +18,7 @@ from core.analytics.models import (
     MetricOperation,
     MetricResult,
 )
-from core.ingestion.dataset import Dataset
+from core.ingestion.dataset import Dataset, DatasetColumn, DatasetRow
 from core.ingestion.semantic_mapping import ColumnMapping, MappingValidator
 
 from .models import (
@@ -259,6 +259,13 @@ class AuditEngine:
     @staticmethod
     def _valid_dataset_lineage(dataset: Dataset) -> bool:
         previous = 0
+        if any(
+            not isinstance(column, DatasetColumn) or not isinstance(column.id, str)
+            for column in dataset.columns
+        ):
+            return False
+        if any(not isinstance(row, DatasetRow) for row in dataset.rows):
+            return False
         column_ids = [column.id for column in dataset.columns]
         if len(set(column_ids)) != len(column_ids):
             return False
@@ -276,7 +283,11 @@ class AuditEngine:
         findings: list[AuditFinding],
     ) -> dict[str, ColumnMapping] | None:
         if not isinstance(mappings, tuple) or any(
-            not isinstance(mapping, ColumnMapping) for mapping in mappings
+            not isinstance(mapping, ColumnMapping)
+            or not isinstance(mapping.column_id, str)
+            or not isinstance(mapping.semantic_type, str)
+            or not isinstance(mapping.role, str)
+            for mapping in mappings
         ):
             findings.append(self._finding(
                 "MAPPING_INVALID",
@@ -406,15 +417,37 @@ class AuditEngine:
         groups = {}
         totals = []
         for record in records:
-            if record.is_grand_total:
-                totals.append(record)
+            if type(record.is_grand_total) is not bool:
+                findings.append(AuditFinding(
+                    "ANALYSIS_RECORDS_INVALID",
+                    FindingSeverity.BLOCKING,
+                    "Un registro contiene un indicador de total general inválido.",
+                ))
                 continue
-            if not isinstance(record.dimensions, tuple):
+            if not isinstance(record.source_row_numbers, tuple) or any(
+                type(number) is not int or number < 1
+                for number in record.source_row_numbers
+            ):
+                findings.append(AuditFinding(
+                    "ROW_LINEAGE_STRUCTURE_INVALID",
+                    FindingSeverity.BLOCKING,
+                    "Un registro contiene números de fila con estructura o tipo inválido.",
+                ))
+                continue
+            if not isinstance(record.dimensions, tuple) or any(
+                not isinstance(item, tuple)
+                or len(item) != 2
+                or not isinstance(item[0], str)
+                for item in record.dimensions
+            ):
                 findings.append(AuditFinding(
                     "GROUP_DIMENSION_MISMATCH",
                     FindingSeverity.BLOCKING,
                     "Un registro contiene dimensiones con estructura inválida.",
                 ))
+                continue
+            if record.is_grand_total:
+                totals.append(record)
                 continue
             actual_ids = tuple(column_id for column_id, _ in record.dimensions)
             if actual_ids != request.group_by:
@@ -565,6 +598,13 @@ class AuditEngine:
 
         actual_by_name = {}
         for metric in record.metrics:
+            if not isinstance(metric.name, str) or not metric.name:
+                findings.append(AuditFinding(
+                    "METRIC_STRUCTURE_INVALID",
+                    FindingSeverity.BLOCKING,
+                    f"Una métrica de {scope} tiene un nombre inválido.",
+                ))
+                continue
             if metric.name in actual_by_name:
                 findings.append(AuditFinding(
                     "METRIC_DUPLICATED",
