@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
 from ui.main_window import MainWindow
-from ui.pages.backups_page import BackupsPage
+from ui.pages.backups_page import BackupsPage, _BackupTask
 
 
 class DesktopShellTests(unittest.TestCase):
@@ -174,6 +174,44 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertIn("No se pudo guardar", page.config_status_label.text())
         self.assertNotIn("Configuración guardada", page.config_status_label.text())
+
+    def test_settings_page_does_not_expose_persistence_exception_details(self):
+        page = self.window.pages["settings"]
+        self._wait_for_backup_task(page)
+        marker = "PRIVATE_PATH_C:\\Users\\analyst\\database.sqlite3"
+        page.backup_interval_input.setValue(8)
+
+        with self.assertLogs("ui.pages.backups_page", level="WARNING") as captured:
+            with patch.object(
+                self.context.config_store,
+                "save",
+                side_effect=sqlite3.OperationalError(
+                    f"database is locked: {marker}"
+                ),
+            ):
+                page.save_configuration()
+
+        self.assertNotIn(marker, page.config_status_label.text())
+        self.assertIn("No se pudo guardar", page.config_status_label.text())
+        self.assertNotIn(marker, "\\n".join(captured.output))
+
+    def test_backup_task_does_not_expose_exception_details(self):
+        marker = "PRIVATE_PATH_C:\\Users\\analyst\\database.sqlite3"
+        task = _BackupTask(
+            "create",
+            lambda: (_ for _ in ()).throw(OSError(f"cannot access {marker}")),
+        )
+        failures = []
+        task.failed.connect(lambda operation, message: failures.append((operation, message)))
+
+        with self.assertLogs("ui.pages.backups_page", level="WARNING") as captured:
+            task.run()
+
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0][0], "create")
+        self.assertNotIn(marker, failures[0][1])
+        self.assertNotIn(marker, "\\n".join(captured.output))
+        self.assertIn("No se pudo", failures[0][1])
 
     def test_settings_page_displays_corrupt_backup_and_disables_restoration(self):
         backup = self.context.backup_service.create_backup(reason="manual")
