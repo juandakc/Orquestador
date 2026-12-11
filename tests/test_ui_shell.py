@@ -405,6 +405,8 @@ class DesktopShellTests(unittest.TestCase):
         self.assertIn("Verifica que Ollama esté iniciado", page.model_discovery_status.text())
 
     def test_main_window_does_not_close_while_model_discovery_is_running(self):
+        self._wait_for_backup_task(self.window.pages["settings"])
+
         class RunningTask:
             def isRunning(self):
                 return True
