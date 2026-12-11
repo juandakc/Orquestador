@@ -67,7 +67,10 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertTrue(self.window.context_panel.isHidden())
         self.assertEqual(self.window.sidebar.width(), 76)
-        self.assertEqual(self.window.navigation_buttons["home"].text(), "IN")
+        compact_home = self.window.navigation_buttons["home"]
+        self.assertEqual(compact_home.text(), "")
+        self.assertFalse(compact_home.icon().isNull())
+        self.assertEqual(compact_home.accessibleName(), "Inicio")
         self.assertTrue(self.window.project_summary.isHidden())
         self.assertEqual(
             self.window.navigation_buttons["home"].toolTip(),
