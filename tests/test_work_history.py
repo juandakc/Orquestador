@@ -113,6 +113,17 @@ class WorkHistoryServiceTests(unittest.TestCase):
                 self.request,
             )
 
+    def test_analysis_run_rejects_a_request_that_does_not_match_verified_result(self):
+        mismatched_request = replace(self.request, group_by=())
+
+        with self.assertRaises(HistoryValidationError):
+            self.history.record_analysis_run(
+                self.project.id,
+                self.source_file.id,
+                self.workflow_result,
+                mismatched_request,
+            )
+
     def test_analysis_run_rejects_source_hash_mismatch(self):
         changed = Path(self.temp_dir.name) / "cambiado.csv"
         changed.write_text("Estado,Importe\nPagadas,999\n", encoding="utf-8")
@@ -185,6 +196,19 @@ class WorkHistoryServiceTests(unittest.TestCase):
                 run.id,
                 replace(artifact, path=outside, artifact_id="artifact-outside"),
             )
+
+    def test_report_artifact_rejects_preview_subdirectory_even_if_marked_final(self):
+        run = self.history.record_analysis_run(
+            self.project.id,
+            self.source_file.id,
+            self.workflow_result,
+            self.request,
+        )
+        preview_path = self.paths.reports_dir / "previews" / "draft.pdf"
+        artifact = self._artifact(path=preview_path, artifact_id="artifact-preview")
+
+        with self.assertRaises(HistoryValidationError):
+            self.history.record_report_artifact(run.id, artifact)
 
     def test_report_artifact_rejects_a_different_source_and_preserves_delete_dependencies(self):
         run = self.history.record_analysis_run(
