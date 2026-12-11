@@ -1,6 +1,6 @@
 """Orquestación explícita de la preparación de datasets tabulares."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
@@ -90,6 +90,7 @@ class DatasetPreparationService:
         header_row_number: int | None = None,
         column_mappings: tuple[ColumnMapping, ...] | None = None,
         expected_sha256: str | None = None,
+        source_display_name: str | None = None,
     ) -> PreparationResult:
         """Inspecciona o prepara un dataset sin alterar el archivo fuente.
 
@@ -110,6 +111,10 @@ class DatasetPreparationService:
             type(header_row_number) is not int or header_row_number < 1
         ):
             raise PreparationError("La fila de encabezado debe ser un entero positivo.")
+        if source_display_name is not None and (
+            not isinstance(source_display_name, str) or not source_display_name.strip()
+        ):
+            raise PreparationError("El nombre visible del archivo no puede estar vacío.")
         if column_mappings is not None and not isinstance(column_mappings, tuple):
             raise PreparationError("Los mappings deben proporcionarse como una tupla.")
         if column_mappings is not None and (
@@ -124,6 +129,8 @@ class DatasetPreparationService:
             Path(source_path),
             expected_sha256=expected_sha256,
         )
+        if source_display_name is not None:
+            workbook = replace(workbook, source_name=source_display_name)
         sheet_results = tuple(
             SheetPreparation(
                 name=sheet.name,
