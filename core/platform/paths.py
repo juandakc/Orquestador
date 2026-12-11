@@ -34,9 +34,13 @@ class AppPaths:
     def logs_dir(self) -> Path:
         return self.root / "logs"
 
+    @property
+    def reports_dir(self) -> Path:
+        return self.root / "reports"
+
     def ensure_base_directories(self) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
-        for directory in (self.projects_dir, self.backups_dir, self.logs_dir):
+        for directory in (self.projects_dir, self.backups_dir, self.logs_dir, self.reports_dir):
             directory.mkdir(parents=True, exist_ok=True)
             if directory.is_symlink():
                 raise ValueError(f"Una carpeta administrada no puede ser un enlace simbólico: {directory}")
