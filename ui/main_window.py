@@ -28,6 +28,7 @@ from ui.pages.backups_page import BackupsPage
 from ui.pages.home_page import HomePage
 from ui.pages.projects_page import ProjectsPage
 from ui.pages.reports_page import ReportsPage
+from ui.error_messages import safe_error_message
 from ui.theme import build_stylesheet
 
 
@@ -319,7 +320,13 @@ class MainWindow(QMainWindow):
             )
         except (HistoryValidationError, OSError, ValueError) as exc:
             self.current_analysis_run_id = None
-            self.context_status.setText(f"No se pudo guardar el historial: {exc}")
+            self.context_status.setText(
+                "No se pudo guardar el historial: "
+                + safe_error_message(
+                    exc,
+                    "Ocurrió un problema de almacenamiento local. Verifica los permisos e inténtalo nuevamente.",
+                )
+            )
             return
         self.current_analysis_run_id = run.id
         self.pages["history"].refresh()
@@ -349,7 +356,11 @@ class MainWindow(QMainWindow):
             ValueError,
         ) as exc:
             self.context_status.setText(
-                f"El informe se generó, pero no se pudo registrar en el historial: {exc}"
+                "El informe se generó, pero no se pudo registrar en el historial: "
+                + safe_error_message(
+                    exc,
+                    "Ocurrió un problema de almacenamiento local. Verifica los permisos e inténtalo nuevamente.",
+                )
             )
             return
         self.pages["history"].refresh()
