@@ -117,6 +117,10 @@ class DatasetPreparationService:
             raise PreparationError("El nombre visible del archivo no puede estar vacío.")
         if column_mappings is not None and not isinstance(column_mappings, tuple):
             raise PreparationError("Los mappings deben proporcionarse como una tupla.")
+        if column_mappings is not None and any(
+            not isinstance(mapping, ColumnMapping) for mapping in column_mappings
+        ):
+            raise PreparationError("Cada mapping debe ser una instancia de ColumnMapping.")
         if column_mappings is not None and (
             selected_sheet_name is None or header_row_number is None
         ):
