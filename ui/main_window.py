@@ -1,7 +1,6 @@
 """Ventana principal: sidebar fijo, workspace central y panel contextual."""
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -14,7 +13,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.branding.service import BrandStyle
 from core.platform.work_history import (
     HistoryConflictError,
     HistoryIntegrityError,
@@ -64,8 +62,7 @@ class MainWindow(QMainWindow):
         self.resize(1480, 900)
         self.setMinimumSize(1120, 700)
 
-        self.brand_profile = self._load_brand_profile()
-        self.setStyleSheet(build_stylesheet(self.brand_profile.default_style))
+        self.setStyleSheet(build_stylesheet())
 
         root = QWidget()
         root_layout = QHBoxLayout(root)
@@ -88,23 +85,6 @@ class MainWindow(QMainWindow):
             self._on_project_selected(None)
         self.navigate("home")
 
-    def _load_brand_profile(self):
-        try:
-            config = self.context.config_store.load()
-            return self.context.branding_service.get_profile(config.branding_profile)
-        except (ValueError, OSError):
-            from core.branding.service import BrandProfile
-            from pathlib import Path
-
-            return BrandProfile(
-                profile_id="fallback",
-                company_name="Orquestador",
-                logo_path=Path(),
-                excel_template_path=Path(),
-                version="fallback",
-                default_style=BrandStyle(),
-            )
-
     def _build_sidebar(self):
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
@@ -113,25 +93,13 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(12, 18, 12, 18)
         layout.setSpacing(8)
 
-        logo_label = QLabel()
-        logo_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        if self.brand_profile.logo_path.is_file():
-            pixmap = QPixmap(str(self.brand_profile.logo_path))
-            logo_label.setPixmap(
-                pixmap.scaled(
-                    190,
-                    72,
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-            )
-        else:
-            logo_label.setText(self.brand_profile.company_name)
-            logo_label.setObjectName("sidebarBrand")
-        layout.addWidget(logo_label)
+        product_identity = QLabel("ORQUESTADOR")
+        product_identity.setObjectName("productIdentity")
+        product_identity.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(product_identity)
         separator = QFrame()
         separator.setFrameShape(QFrame.Shape.HLine)
-        separator.setStyleSheet("color: #36516D;")
+        separator.setStyleSheet("color: #E5E7EB;")
         layout.addWidget(separator)
 
         self.navigation_buttons = {}
@@ -147,7 +115,7 @@ class MainWindow(QMainWindow):
         layout.addStretch(1)
 
         footer = QLabel("ORQUESTADOR\nAnálisis con evidencia")
-        footer.setStyleSheet("color: #AAB8C8; padding: 8px;")
+        footer.setStyleSheet("color: #6B7280; padding: 8px;")
         footer.setAlignment(Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(footer)
         return sidebar
