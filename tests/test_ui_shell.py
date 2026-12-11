@@ -351,6 +351,11 @@ class DesktopShellTests(unittest.TestCase):
         self.assertTrue(saved.logs_local_only)
         self.assertIn("Configuración guardada", page.config_status_label.text())
 
+    def test_settings_page_receives_the_local_ollama_model_catalog_provider(self):
+        page = self.window.pages["settings"]
+
+        self.assertIs(page.ollama_provider, self.context.ollama_provider)
+
     def test_settings_page_rejects_invalid_local_model_identifiers(self):
         page = self.window.pages["settings"]
         self._wait_for_backup_task(page)
