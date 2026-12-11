@@ -85,7 +85,11 @@ class AnalysisPageTests(unittest.TestCase):
 
         self.page.run_analysis()
 
-        self.assertTrue(self.page.last_result.reportable)
+        self.assertTrue(
+            self.page.last_result.reportable,
+            f"status={self.page.last_result.status}; error={self.page.last_result.error}; "
+            f"findings={self.page.last_result.audit_report.findings if self.page.last_result.audit_report else None}",
+        )
         self.assertEqual(self.page.last_result.analysis_result.included_row_count, 2)
         self.assertEqual(self.page.last_result.analysis_result.excluded_row_count, 1)
         self.assertEqual(self.page.result_table.rowCount(), 1)
