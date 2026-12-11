@@ -87,6 +87,9 @@ class MainWindow(QMainWindow):
         root_layout.addWidget(self.context_panel)
 
         self._connect_pages()
+        self.pages["projects"].create_button.hide()
+        self.pages["data"].prepare_button.hide()
+        self.project_summary.hide()
         projects = self.context.projects.list_projects()
         if projects:
             self._on_project_selected(projects[0])
@@ -325,6 +328,8 @@ class MainWindow(QMainWindow):
         self.context_audit.setText("Auditoría: no ejecutada")
         self.pages["data"].set_project(project)
         self.pages["home"].refresh(project)
+        self.pages["projects"].refresh()
+        self._update_workflow_controls()
         self.context_project.setText(project.name if project else "Sin proyecto")
         self.context_source.setText("Sin archivo seleccionado")
         self.context_status.setText(
@@ -344,6 +349,7 @@ class MainWindow(QMainWindow):
         self.pages["analysis"].set_preparation(None)
         self.pages["reports"].set_workflow_result(None)
         self.context_audit.setText("Auditoría: no ejecutada")
+        self._update_workflow_controls()
 
     def _on_preparation_completed(self, preparation):
         self.current_preparation = preparation
