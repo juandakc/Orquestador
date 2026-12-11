@@ -23,6 +23,7 @@ class BusinessInsight:
     title: str
     metric_name: str | None = None
     metric_operation: MetricOperation | None = None
+    currency: str | None = None
     value: Decimal | int | None = None
     dimensions: tuple[tuple[str, object], ...] = ()
     source_row_numbers: tuple[int, ...] = ()
