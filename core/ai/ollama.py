@@ -130,7 +130,9 @@ class OllamaProvider:
                 _MAX_MODEL_CATALOG_BYTES,
             )
         except AIOutputLimitError:
-            raise
+            raise AIOutputLimitError(
+                "El catálogo de modelos excede el límite permitido."
+            ) from None
         except AIProviderError:
             raise AIProviderUnavailableError(
                 "Ollama no está disponible en este equipo."
@@ -152,6 +154,10 @@ class OllamaProvider:
                 "Ollama no está disponible en este equipo."
             ) from None
         except OSError:
+            raise AIProviderUnavailableError(
+                "Ollama no está disponible en este equipo."
+            ) from None
+        except Exception:
             raise AIProviderUnavailableError(
                 "Ollama no está disponible en este equipo."
             ) from None
