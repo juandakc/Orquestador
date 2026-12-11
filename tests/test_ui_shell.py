@@ -197,6 +197,20 @@ class DesktopShellTests(unittest.TestCase):
             "Descripción (opcional)",
         )
 
+    def test_project_page_explains_when_no_projects_exist(self):
+        page = self.window.pages["projects"]
+
+        self.assertFalse(page.empty_state.isHidden())
+        self.assertTrue(page.project_list.isHidden())
+        self.assertIn("Crea tu primer proyecto", page.empty_state.text())
+
+        page.name_input.setText("Cartera mensual")
+        page.create_project()
+
+        self.assertTrue(page.empty_state.isHidden())
+        self.assertFalse(page.project_list.isHidden())
+        self.assertEqual(page.project_list.count(), 1)
+
     def test_project_page_creates_and_selects_project(self):
         page = self.window.pages["projects"]
         page.name_input.setText("  Informe financiero  ")
