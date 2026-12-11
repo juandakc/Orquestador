@@ -1,12 +1,13 @@
 import tempfile
 import unittest
 from decimal import Decimal
+from dataclasses import replace
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
 from PIL import Image as PILImage, ImageDraw
 
-from core.audit.models import AuditStatus
+from core.audit.models import AuditReport, AuditStatus
 from core.analytics.models import MetricOperation
 from core.business_intelligence.models import (
     BusinessInsight,
@@ -47,6 +48,15 @@ class ReportGenerationTests(unittest.TestCase):
         self.business_result = BusinessIntelligenceResult(
             source_sha256="a" * 64,
             audit_status=AuditStatus.PASSED,
+            audit_report=AuditReport(
+                status=AuditStatus.PASSED,
+                source_sha256="a" * 64,
+                calculation_policy_version="decimal-v1",
+                checked_row_count=2,
+                checked_record_count=1,
+                checked_metric_count=1,
+                findings=(),
+            ),
             total_row_count=2,
             included_row_count=2,
             excluded_row_count=0,
@@ -188,11 +198,9 @@ class ReportGenerationTests(unittest.TestCase):
             ReportFormat.PDF,
             title="Informe financiero",
         )
-        changed_result = BusinessIntelligenceResult(
-            **{
-                **self.business_result.__dict__,
-                "source_sha256": "b" * 64,
-            }
+        changed_result = replace(
+            self.business_result,
+            warnings=("El contenido del informe cambió.",),
         )
 
         with self.assertRaises(StaleReportPreviewError):
