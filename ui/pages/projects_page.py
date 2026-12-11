@@ -33,7 +33,9 @@ class ProjectsPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 24, 28, 28)
         layout.setSpacing(16)
-        layout.addWidget(QLabel("Proyectos", objectName="sectionTitle"))
+        title = QLabel("Proyectos")
+        title.setObjectName("sectionTitle")
+        layout.addWidget(title)
 
         form = QFrame()
         form.setObjectName("surface")
