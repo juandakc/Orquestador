@@ -75,6 +75,8 @@ class _BackupTask(QThread):
                 self.operation_name,
                 "Ocurrió un error inesperado. Revisa el registro local e inténtalo nuevamente.",
             )
+        else:
+            self.succeeded.emit(self.operation_name, result)
 
     @staticmethod
     def _safe_failure_message(exc):
@@ -97,8 +99,6 @@ class _BackupTask(QThread):
         if isinstance(exc, ValueError):
             return "La operación contiene datos no válidos."
         return "No se pudo completar la operación. Revisa el registro local."
-        else:
-            self.succeeded.emit(self.operation_name, result)
 
 
 class BackupsPage(QWidget):
