@@ -74,6 +74,21 @@ class DesktopShellTests(unittest.TestCase):
             "Inicio",
         )
 
+    def test_long_project_name_remains_available_in_summary_tooltip(self):
+        project_name = "Cierre financiero trimestral y conciliación de cartera"
+        project = self.context.projects.create_project(project_name)
+        self.window._on_project_selected(project)
+        self.window.show()
+
+        self.window.resize(1100, 760)
+        QApplication.processEvents()
+        self.assertEqual(self.window.project_summary.toolTip(), project_name)
+
+        self.window.resize(900, 680)
+        QApplication.processEvents()
+        self.assertTrue(self.window.project_summary.isHidden())
+        self.assertEqual(self.window.project_summary.toolTip(), project_name)
+
     def test_layout_restores_full_navigation_and_context_panel(self):
         self.window.show()
         self.window.resize(900, 680)
