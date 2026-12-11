@@ -162,6 +162,7 @@ class PreparationDialog(QDialog):
             self.build_button.setEnabled(False)
             return
 
+        self.header_row_spin.setMaximum(max(sheet.row_count, 1))
         detection = sheet.header_detection
         candidates = ", ".join(
             f"fila {candidate.row_number} (puntuación {candidate.score:.2f})"
