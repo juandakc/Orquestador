@@ -5,7 +5,8 @@ import sqlite3
 from dataclasses import replace
 from datetime import datetime
 
-from PySide6.QtCore import QThread, Qt, QTimer, Signal
+from PySide6.QtCore import QRegularExpression, QThread, Qt, QTimer, Signal
+from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
@@ -155,6 +156,12 @@ class BackupsPage(QWidget):
         config_form = QFormLayout()
         self.ai_model_input = QLineEdit(self.runtime_config.ai_model)
         self.ai_model_input.setPlaceholderText("Nombre de un modelo Ollama ya descargado")
+        model_pattern = QRegularExpression(
+            r"(?:[A-Za-z0-9][A-Za-z0-9._:/-]{0,127})?"
+        )
+        self.ai_model_input.setValidator(
+            QRegularExpressionValidator(model_pattern, self.ai_model_input)
+        )
         config_form.addRow("Modelo local de IA", self.ai_model_input)
         ai_model_help = QLabel(
             "Se usa solo para propuestas de análisis. Una configuración de IA externa no autoriza transferencias."
@@ -261,6 +268,13 @@ class BackupsPage(QWidget):
         )
 
     def save_configuration(self):
+        if not self.ai_model_input.hasAcceptableInput():
+            self.config_status_label.setText(
+                "El identificador del modelo debe comenzar con una letra o número "
+                "y contener solo letras, números, punto, guion, guion bajo, dos puntos o barra."
+            )
+            return
+
         try:
             current = self.config_store.load()
             updated = replace(
