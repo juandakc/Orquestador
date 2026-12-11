@@ -52,11 +52,18 @@ La ventana principal aplica estos puntos de adaptación en función del ancho di
 
 - Desde 1240 px: muestra navegación completa, workspace y panel contextual.
 - Entre 980 px y 1239 px: oculta el panel contextual para priorizar el área de trabajo.
-- Por debajo de 980 px: reduce la barra lateral a navegación compacta con etiquetas cortas, tooltips y nombres accesibles; también oculta el resumen de proyecto de la barra superior.
+- Por debajo de 980 px: reduce la barra lateral a navegación con iconos, oculta el pie y sustituye el nombre de producto por un monograma; conserva tooltips y nombres accesibles. También oculta el resumen de proyecto de la barra superior.
 - El tamaño mínimo inicial de la ventana es 860 × 600 px.
 - El workspace está contenido en un área desplazable, con desplazamiento vertical y horizontal cuando el contenido lo requiere.
 
 Estos puntos son el primer nivel de adaptación del shell, no una certificación de que todas las pantallas estén terminadas para cualquier tamaño o densidad DPI. Cada pantalla y sus tablas, formularios y estados vacíos deben seguir pasando pruebas con contenido largo y ventanas pequeñas.
+
+## Consistencia de tablas y navegación
+
+Los accesos de navegación conservan etiquetas e iconos en el modo amplio. En modo compacto, muestran iconos reconocibles, tooltips y nombres accesibles para tecnologías de asistencia; no se sustituyen por abreviaturas ambiguas.
+
+Las tablas de análisis, BI, historial, respaldos y preparación comparten un comportamiento de lectura: filas alternadas, sin cuadrícula decorativa, encabezado vertical oculto y desplazamiento suave en ambos ejes. En ventanas estrechas, las columnas pueden desplazarse horizontalmente en lugar de comprimir el texto hasta volverlo ilegible.
+
 
 ## Uso de las skills del repositorio
 
