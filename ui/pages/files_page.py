@@ -89,6 +89,7 @@ class FilesPage(QWidget):
             )
             item.setData(Qt.ItemDataRole.UserRole, source_file.id)
             item.setToolTip(
+                f"{source_file.original_name}\n"
                 f"SHA-256: {source_file.sha256}\n"
                 f"Registrado: {source_file.created_at}\n"
                 f"Versión: {source_file.version}"
