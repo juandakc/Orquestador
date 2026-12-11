@@ -1,8 +1,6 @@
 """Evaluación tipada de filtros confirmados sobre filas fuente."""
 
 from datetime import date, datetime
-from decimal import Decimal
-
 from core.ingestion.dataset import Dataset
 from core.ingestion.semantic_mapping import ColumnMapping
 
