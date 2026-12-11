@@ -678,6 +678,15 @@ class AuditEngine:
                     FindingSeverity.WARNING,
                     f"La métrica {definition.name!r} contiene {null_count} valor(es) vacío(s) en {scope}; no se trataron como cero.",
                 ))
+            if (
+                definition.operation is not MetricOperation.COUNT
+                and non_null_count == 0
+            ):
+                findings.append(AuditFinding(
+                    "METRIC_NO_VALUES",
+                    FindingSeverity.WARNING,
+                    f"La métrica {definition.name!r} no tiene valores fuente para calcularse en {scope}; se conserva como nula.",
+                ))
         return checked
 
     @staticmethod
