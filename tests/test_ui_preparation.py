@@ -58,7 +58,7 @@ class PreparationDialogTests(unittest.TestCase):
     def test_source_inspection_does_not_expose_local_path_errors(self):
         marker = "PRIVATE_PATH_C_Users_analyst_managed_source_xlsx"
         with patch.object(
-            self.preparation_service,
+            self.context.dataset_preparation,
             "inspect_source",
             side_effect=OSError(f"cannot open {marker}"),
         ):
