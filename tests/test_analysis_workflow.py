@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from core.analytics.models import AnalysisRequest, MetricDefinition, MetricOperation
-from core.analytics.workflow import AnalysisWorkflow, WorkflowStatus
+from core.analytics.workflow import AnalysisWorkflow, AnalysisWorkflowResult, WorkflowStatus
 from core.ingestion.preparation import DatasetPreparationService, PreparationStatus
 from core.ingestion.semantic_mapping import ColumnMapping
 
@@ -42,6 +42,15 @@ class AnalysisWorkflowTests(unittest.TestCase):
             header_row_number=1,
             column_mappings=self.mappings,
         )
+
+    def test_completed_status_without_verified_audit_is_not_reportable(self):
+        result = AnalysisWorkflowResult(
+            WorkflowStatus.COMPLETED,
+            None,
+            None,
+        )
+
+        self.assertFalse(result.reportable)
 
     def test_workflow_runs_analysis_and_independent_audit(self):
         self.write_source()
