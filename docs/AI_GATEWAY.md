@@ -25,7 +25,7 @@ The installed-model catalog uses only the fixed local GET endpoint
 proxies, blocks redirects, uses a 5-second timeout, and accepts at most 64 KiB
 and 256 model entries. The JSON response and every model identifier are
 validated before the catalog is shown. Settings performs discovery on a worker
-thread; manual analysis remains available if Ollama is offline.
+thread; discovery is disabled when local AI is disabled or another provider is selected. Manual analysis remains available if Ollama is offline.
 
 External providers are disabled by default. Enabling them in configuration is
 not sufficient to send data: every external call also requires an injected
