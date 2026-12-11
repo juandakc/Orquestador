@@ -49,6 +49,12 @@ def build_stylesheet() -> str:
         margin: 2px 6px;
         font-size: 10pt;
     }}
+    QPushButton#navigationButton[compact="true"] {{
+        text-align: center;
+        padding: 10px 4px;
+        margin: 2px 4px;
+        font-size: 9pt;
+    }}
     QPushButton#navigationButton:hover {{
         background: {colors["navigation_hover"]};
         color: {colors["text"]};
