@@ -633,9 +633,11 @@ class Ventana(QMainWindow):
 
 
 def main():
+    from ui.main_window import MainWindow
+
     app = QApplication(sys.argv)
-    app.setApplicationName("Informes Marina Vital")
-    app.setStyleSheet(ESTILO)
+    app.setApplicationName("Orquestador")
+    app.setOrganizationName("Marina Vital")
     try:
         context = ApplicationContext.initialize()
     except (OSError, sqlite3.Error, ValueError, ConfigCorruptionError) as exc:
@@ -645,8 +647,8 @@ def main():
             f"No fue posible preparar el almacenamiento local o cargar la configuración.\n\n{exc}",
         )
         return 1
-    ventana = Ventana(context)
-    ventana.show()
+    window = MainWindow(context)
+    window.show()
     return app.exec()
 
 

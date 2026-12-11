@@ -1,0 +1,259 @@
+"""Ventana principal: sidebar fijo, workspace central y panel contextual."""
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from core.branding.service import BrandStyle
+from ui.pages.files_page import FilesPage
+from ui.pages.home_page import HomePage
+from ui.pages.placeholder_page import PlaceholderPage
+from ui.pages.projects_page import ProjectsPage
+from ui.theme import build_stylesheet
+
+
+PAGE_TITLES = {
+    "home": "Inicio",
+    "projects": "Proyectos",
+    "data": "Datos",
+    "analysis": "Análisis",
+    "reports": "Informes",
+    "history": "Historial",
+    "settings": "Configuración",
+}
+
+NAVIGATION = (
+    ("home", "Inicio"),
+    ("projects", "Proyectos"),
+    ("data", "Datos"),
+    ("analysis", "Análisis"),
+    ("reports", "Informes"),
+    ("history", "Historial"),
+    ("settings", "Configuración"),
+)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, context, parent=None):
+        super().__init__(parent)
+        self.context = context
+        self.current_project = None
+        self.current_source_file = None
+        self.current_page = "home"
+        self.setWindowTitle("Orquestador | Análisis empresarial")
+        self.resize(1480, 900)
+        self.setMinimumSize(1120, 700)
+
+        self.brand_profile = self._load_brand_profile()
+        self.setStyleSheet(build_stylesheet(self.brand_profile.default_style))
+
+        root = QWidget()
+        root_layout = QHBoxLayout(root)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
+        self.setCentralWidget(root)
+
+        self.sidebar = self._build_sidebar()
+        self.workspace = self._build_workspace()
+        self.context_panel = self._build_context_panel()
+        root_layout.addWidget(self.sidebar)
+        root_layout.addWidget(self.workspace, 1)
+        root_layout.addWidget(self.context_panel)
+
+        self._connect_pages()
+        projects = self.context.projects.list_projects()
+        if projects:
+            self._on_project_selected(projects[0])
+        else:
+            self._on_project_selected(None)
+        self.navigate("home")
+
+    def _load_brand_profile(self):
+        try:
+            config = self.context.config_store.load()
+            return self.context.branding_service.get_profile(config.branding_profile)
+        except (ValueError, OSError):
+            from core.branding.service import BrandProfile
+            from pathlib import Path
+
+            return BrandProfile(
+                profile_id="fallback",
+                company_name="Orquestador",
+                logo_path=Path(),
+                excel_template_path=Path(),
+                version="fallback",
+                default_style=BrandStyle(),
+            )
+
+    def _build_sidebar(self):
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(238)
+        layout = QVBoxLayout(sidebar)
+        layout.setContentsMargins(12, 18, 12, 18)
+        layout.setSpacing(8)
+
+        logo_label = QLabel()
+        logo_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if self.brand_profile.logo_path.is_file():
+            pixmap = QPixmap(str(self.brand_profile.logo_path))
+            logo_label.setPixmap(
+                pixmap.scaled(
+                    190,
+                    72,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            )
+        else:
+            logo_label.setText(self.brand_profile.company_name)
+            logo_label.setObjectName("sidebarBrand")
+        layout.addWidget(logo_label)
+        separator = QFrame()
+        separator.setFrameShape(QFrame.Shape.HLine)
+        separator.setStyleSheet("color: #36516D;")
+        layout.addWidget(separator)
+
+        self.navigation_buttons = {}
+        for page_key, label in NAVIGATION:
+            button = QPushButton(label)
+            button.setObjectName("navigationButton")
+            button.setProperty("active", False)
+            button.clicked.connect(
+                lambda checked=False, key=page_key: self.navigate(key)
+            )
+            self.navigation_buttons[page_key] = button
+            layout.addWidget(button)
+        layout.addStretch(1)
+
+        footer = QLabel("ORQUESTADOR\nAnálisis con evidencia")
+        footer.setStyleSheet("color: #AAB8C8; padding: 8px;")
+        footer.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(footer)
+        return sidebar
+
+    def _build_workspace(self):
+        workspace = QFrame()
+        workspace.setObjectName("workspace")
+        layout = QVBoxLayout(workspace)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        self.topbar = QFrame()
+        self.topbar.setObjectName("topbar")
+        topbar_layout = QHBoxLayout(self.topbar)
+        topbar_layout.setContentsMargins(26, 18, 26, 18)
+        self.page_title = QLabel("Inicio")
+        self.page_title.setObjectName("pageTitle")
+        self.project_summary = QLabel("Sin proyecto seleccionado")
+        self.project_summary.setObjectName("muted")
+        topbar_layout.addWidget(self.page_title)
+        topbar_layout.addStretch(1)
+        topbar_layout.addWidget(self.project_summary)
+        layout.addWidget(self.topbar)
+
+        self.page_stack = QStackedWidget()
+        self.pages = {
+            "home": HomePage(self.context, self.navigate),
+            "projects": ProjectsPage(self.context.projects),
+            "data": FilesPage(self.context.source_files),
+            "analysis": PlaceholderPage(
+                "Análisis",
+                "Aquí configurarás agrupaciones, métricas y filtros antes de ejecutar el análisis auditado.",
+            ),
+            "reports": PlaceholderPage(
+                "Informes",
+                "Los informes estarán disponibles después de completar un análisis y aprobar su vista previa.",
+            ),
+            "history": PlaceholderPage(
+                "Historial",
+                "Consulta de ejecuciones, auditorías y entregables anteriores.",
+            ),
+            "settings": PlaceholderPage(
+                "Configuración",
+                "Administración local de privacidad, proveedores, respaldos e identidad corporativa.",
+            ),
+        }
+        for page in self.pages.values():
+            self.page_stack.addWidget(page)
+        layout.addWidget(self.page_stack, 1)
+        return workspace
+
+    def _build_context_panel(self):
+        panel = QFrame()
+        panel.setObjectName("contextPanel")
+        panel.setFixedWidth(265)
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(18, 24, 18, 18)
+        layout.setSpacing(12)
+
+        heading = QLabel("Contexto del trabajo")
+        heading.setObjectName("sectionTitle")
+        layout.addWidget(heading)
+
+        self.context_project = QLabel("Sin proyecto")
+        self.context_project.setWordWrap(True)
+        self.context_source = QLabel("Sin archivo seleccionado")
+        self.context_source.setWordWrap(True)
+        self.context_status = QLabel("Estado: esperando proyecto")
+        self.context_status.setWordWrap(True)
+        self.context_audit = QLabel("Auditoría: no ejecutada")
+        self.context_audit.setWordWrap(True)
+
+        for label, value in (
+            ("Proyecto activo", self.context_project),
+            ("Archivo fuente", self.context_source),
+            ("Preparación", self.context_status),
+            ("Verificación", self.context_audit),
+        ):
+            caption = QLabel(label)
+            caption.setObjectName("muted")
+            layout.addWidget(caption)
+            layout.addWidget(value)
+
+        layout.addStretch(1)
+        privacy = QLabel("Procesamiento local\nSin envío externo automático")
+        privacy.setObjectName("muted")
+        privacy.setWordWrap(True)
+        layout.addWidget(privacy)
+        return panel
+
+    def _connect_pages(self):
+        self.pages["projects"].project_selected.connect(self._on_project_selected)
+        self.pages["data"].source_file_selected.connect(self._on_source_file_selected)
+
+    def navigate(self, page_key: str):
+        if page_key not in self.pages:
+            raise KeyError(f"Página desconocida: {page_key}")
+        self.current_page = page_key
+        self.page_stack.setCurrentWidget(self.pages[page_key])
+        self.page_title.setText(PAGE_TITLES[page_key])
+        for key, button in self.navigation_buttons.items():
+            button.setProperty("active", key == page_key)
+            button.style().unpolish(button)
+            button.style().polish(button)
+
+    def _on_project_selected(self, project):
+        self.current_project = project
+        self.current_source_file = None
+        self.pages["data"].set_project(project)
+        self.pages["home"].refresh(project)
+        self.context_project.setText(project.name if project else "Sin proyecto")
+        self.context_source.setText("Sin archivo seleccionado")
+        self.context_status.setText("Estado: proyecto listo" if project else "Estado: esperando proyecto")
+        self.project_summary.setText(project.name if project else "Sin proyecto seleccionado")
+
+    def _on_source_file_selected(self, source_file):
+        self.current_source_file = source_file
+        self.context_source.setText(source_file.original_name)
+        self.context_status.setText("Estado: archivo registrado y protegido")
+
