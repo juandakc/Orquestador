@@ -1,4 +1,4 @@
-"""Ventana principal: sidebar fijo, workspace central y panel contextual."""
+"""Ventana principal con navegación adaptativa y workspace central."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
