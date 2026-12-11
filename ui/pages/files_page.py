@@ -15,6 +15,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .preparation_dialog import PreparationDialog
+
 
 SUPPORTED_EXTENSIONS = frozenset({".csv", ".xlsx", ".xlsm"})
 
@@ -22,14 +24,17 @@ SUPPORTED_EXTENSIONS = frozenset({".csv", ".xlsx", ".xlsm"})
 class FilesPage(QWidget):
     source_file_selected = Signal(object)
 
-    def __init__(self, source_file_service, parent=None):
+    def __init__(self, source_file_service, preparation_service=None, parent=None):
         super().__init__(parent)
         self.source_file_service = source_file_service
+        self.preparation_service = preparation_service
         self.project = None
         self.current_source_file = None
 
         self.import_button = QPushButton("Importar archivo")
         self.import_button.setObjectName("primaryButton")
+        self.prepare_button = QPushButton("Preparar archivo seleccionado")
+        self.prepare_button.setEnabled(False)
         self.file_list = QListWidget()
         self.empty_state = QLabel("Selecciona un proyecto para consultar sus archivos.")
         self.empty_state.setObjectName("muted")
@@ -47,14 +52,18 @@ class FilesPage(QWidget):
         toolbar.setObjectName("surface")
         toolbar_layout = QVBoxLayout(toolbar)
         toolbar_layout.setContentsMargins(18, 18, 18, 18)
-        toolbar_layout.addWidget(QLabel("Los originales se copian a un espacio administrado y no se modifican."))
+        toolbar_layout.addWidget(
+            QLabel("Los originales se copian a un espacio administrado y no se modifican.")
+        )
         toolbar_layout.addWidget(self.import_button)
+        toolbar_layout.addWidget(self.prepare_button)
         layout.addWidget(toolbar)
         layout.addWidget(self.empty_state)
         layout.addWidget(self.file_list, 1)
         layout.addWidget(self.message_label)
 
         self.import_button.clicked.connect(self._choose_file)
+        self.prepare_button.clicked.connect(self._open_preparation)
         self.file_list.itemClicked.connect(self._select_item)
         self._update_enabled_state()
 
@@ -101,6 +110,7 @@ class FilesPage(QWidget):
         self.refresh()
         self.current_source_file = registered
         self.source_file_selected.emit(registered)
+        self._update_enabled_state()
         return registered
 
     def _choose_file(self):
@@ -124,6 +134,33 @@ class FilesPage(QWidget):
         source_file = self.source_file_service.get_source_file(source_file_id)
         self.current_source_file = source_file
         self.source_file_selected.emit(source_file)
+        self._update_enabled_state()
+
+    def _open_preparation(self):
+        if self.current_source_file is None:
+            return
+        if self.preparation_service is None:
+            QMessageBox.information(
+                self,
+                "Preparación no disponible",
+                "El servicio de preparación no está configurado.",
+            )
+            return
+        dialog = PreparationDialog(
+            self.preparation_service,
+            self.source_file_service,
+            self.current_source_file,
+            self,
+        )
+        dialog.exec()
+        if dialog.preparation_result is not None:
+            self.message_label.setText(
+                f"Preparación de {self.current_source_file.original_name}: "
+                f"{dialog.preparation_result.status.value}."
+            )
 
     def _update_enabled_state(self):
         self.import_button.setEnabled(self.project is not None)
+        self.prepare_button.setEnabled(
+            self.current_source_file is not None and self.preparation_service is not None
+        )
