@@ -78,6 +78,8 @@ class ReportGenerator:
 
         root = self._ensure_output_root()
         preview_dir = root / "previews"
+        if preview_dir.is_symlink():
+            raise ReportGenerationError("La carpeta de vistas previas no puede ser un enlace simbólico.")
         preview_dir.mkdir(parents=True, exist_ok=True)
         if preview_dir.is_symlink():
             raise ReportGenerationError("La carpeta de vistas previas no puede ser un enlace simbólico.")
@@ -104,6 +106,7 @@ class ReportGenerator:
             path=path,
             source_sha256=business_result.source_sha256,
             data_fingerprint=fingerprint,
+            preview_sha256=self._hash_file(path),
             brand_profile_id=profile.profile_id,
             brand_version=profile.version,
             draft=True,
@@ -125,6 +128,10 @@ class ReportGenerator:
             raise StaleReportPreviewError("La vista previa no es válida o ya fue finalizada.")
         if preview.path.is_symlink() or not preview.path.is_file():
             raise StaleReportPreviewError("El archivo de vista previa ya no existe o no es seguro.")
+        if self._hash_file(preview.path) != preview.preview_sha256:
+            raise StaleReportPreviewError(
+                "El archivo de vista previa fue modificado después de su generación."
+            )
         if not self._is_within(preview.path, self._ensure_output_root()):
             raise StaleReportPreviewError("La vista previa está fuera del espacio administrado de informes.")
         if (
@@ -180,7 +187,10 @@ class ReportGenerator:
             raise ReportGenerationError(
                 "Solo se pueden generar informes desde resultados BI con auditoría verificada."
             )
-        if not result.source_sha256 or len(result.source_sha256) != 64:
+        if not isinstance(result.source_sha256, str) or not re.fullmatch(
+            r"[0-9a-f]{64}",
+            result.source_sha256,
+        ):
             raise ReportGenerationError("El resultado BI no contiene una huella SHA-256 válida.")
 
     @staticmethod
@@ -578,7 +588,7 @@ class ReportGenerator:
         facts = [item for item in result.insights if item.kind is InsightKind.FACT]
         limitations = [item for item in result.insights if item.kind is InsightKind.LIMITATION]
         row_height = 58
-        height = 480 + row_height * max(len(facts), 1) + 78 * len(limitations)
+        height = 650 + row_height * max(len(facts), 1) + 78 * len(limitations)
         image = PILImage.new("RGB", (width, height), "#FFFFFF")
         draw = ImageDraw.Draw(image)
         style = profile.default_style
