@@ -653,7 +653,7 @@ class ReportGenerator:
                 "TOTAL" if fact.is_grand_total else "HECHO",
                 fact.title,
                 self._dimensions_text(fact),
-                self._display_value(fact.value),
+                self._display_value(fact.value, fact.currency),
                 fact.metric_operation.value if fact.metric_operation else "",
                 str(fact.non_null_count),
                 str(fact.null_count),
