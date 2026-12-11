@@ -279,7 +279,9 @@ class MainWindow(QMainWindow):
 
     def _on_analysis_completed(self, workflow_result):
         self.pages["reports"].set_workflow_result(workflow_result)
-        if workflow_result is not None and workflow_result.reportable:
+        if workflow_result is None:
+            self.context_audit.setText("Auditoría: no ejecutada")
+        elif workflow_result.reportable:
             self.context_audit.setText("Auditoría: verificada")
         else:
             self.context_audit.setText("Auditoría: no verificada")
