@@ -4,6 +4,7 @@ from .engine import AnalysisEngine
 from .errors import (
     AnalyticsError,
     AnalysisRequestError,
+    FilterEvaluationError,
     DatasetIntegrityError,
     MappingValidationError,
     NumericValueError,
@@ -15,6 +16,8 @@ from .models import (
     MetricDefinition,
     MetricOperation,
     MetricResult,
+    FilterCondition,
+    FilterOperator,
 )
 
 __all__ = [
@@ -24,6 +27,9 @@ __all__ = [
     "AnalysisRequestError",
     "AnalysisResult",
     "AnalyticsError",
+    "FilterCondition",
+    "FilterEvaluationError",
+    "FilterOperator",
     "DatasetIntegrityError",
     "MappingValidationError",
     "MetricDefinition",

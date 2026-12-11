@@ -1,13 +1,19 @@
 """Validación de entradas y procedencia para auditorías."""
 
 import re
+from datetime import date, datetime
 
-from core.analytics.models import AnalysisRequest, MetricDefinition, MetricOperation
+from core.analytics.decimal_policy import DecimalInputError, is_empty_value, parse_decimal
+from core.analytics.models import (
+    AnalysisRequest,
+    FilterCondition,
+    FilterOperator,
+    MetricDefinition,
+    MetricOperation,
+)
 from core.ingestion.dataset import Dataset, DatasetColumn, DatasetRow
 from core.ingestion.quality import DataQualityFinding, DataQualityReport
 from core.ingestion.semantic_mapping import ColumnMapping, MappingValidator
-from core.analytics.decimal_policy import is_empty_value
-
 from .models import AuditFinding, FindingSeverity
 
 
@@ -93,7 +99,11 @@ class AuditInputValidator:
             return False
         if not isinstance(request.group_by, tuple) or not isinstance(request.metrics, tuple):
             return False
-        if not request.metrics or not isinstance(request.include_grand_total, bool):
+        if (
+            not request.metrics
+            or not isinstance(request.include_grand_total, bool)
+            or not isinstance(request.filters, tuple)
+        ):
             return False
         if request.include_grand_total and not request.group_by:
             return False
@@ -128,7 +138,57 @@ class AuditInputValidator:
                 mapping.role != "measure" or mapping.semantic_type not in _NUMERIC_TYPES
             ):
                 return False
-        return len(set(names)) == len(names)
+        if len(set(names)) != len(names):
+            return False
+        for condition in request.filters:
+            if (
+                not isinstance(condition, FilterCondition)
+                or not isinstance(condition.column_id, str)
+                or not isinstance(condition.operator, FilterOperator)
+            ):
+                return False
+            mapping = mappings.get(condition.column_id)
+            if mapping is None or mapping.role == "ignore":
+                return False
+            if condition.operator in {FilterOperator.IS_EMPTY, FilterOperator.IS_NOT_EMPTY}:
+                if condition.value is not None:
+                    return False
+                continue
+            if is_empty_value(condition.value):
+                return False
+            if mapping.semantic_type in _NUMERIC_TYPES:
+                if condition.operator not in {FilterOperator.EQUALS, FilterOperator.NOT_EQUALS}:
+                    return False
+                try:
+                    parse_decimal(condition.value)
+                except DecimalInputError:
+                    return False
+            elif mapping.semantic_type in {"date", "datetime"}:
+                if condition.operator not in {FilterOperator.EQUALS, FilterOperator.NOT_EQUALS}:
+                    return False
+                if not isinstance(condition.value, (str, date, datetime)):
+                    return False
+            elif mapping.semantic_type == "boolean":
+                if (
+                    condition.operator not in {FilterOperator.EQUALS, FilterOperator.NOT_EQUALS}
+                    or type(condition.value) is not bool
+                ):
+                    return False
+            elif mapping.semantic_type in {"text", "identifier", "payment_status"}:
+                if condition.operator not in {
+                    FilterOperator.EQUALS,
+                    FilterOperator.NOT_EQUALS,
+                    FilterOperator.CONTAINS,
+                }:
+                    return False
+                if mapping.semantic_type == "identifier":
+                    if isinstance(condition.value, bool) or not isinstance(condition.value, (str, int)):
+                        return False
+                elif not isinstance(condition.value, str):
+                    return False
+            else:
+                return False
+        return True
 
     @staticmethod
     def check_source_identity(dataset, result, findings):
@@ -152,17 +212,27 @@ class AuditInputValidator:
             ))
 
     @staticmethod
-    def check_row_counts(dataset, result, findings):
+    def check_row_counts(dataset, result, findings, expected_included_count):
+        expected_excluded_count = dataset.row_count - expected_included_count
         if (
             result.total_row_count != dataset.row_count
-            or result.included_row_count != dataset.row_count
-            or result.excluded_row_count != 0
+            or result.included_row_count != expected_included_count
+            or result.excluded_row_count != expected_excluded_count
             or result.included_row_count + result.excluded_row_count != result.total_row_count
         ):
             findings.append(AuditFinding(
                 "ROW_COUNT_RECONCILIATION_FAILED",
                 FindingSeverity.BLOCKING,
-                "Los conteos del resultado no concilian con todas las filas conservadas del dataset. Esta versión no admite exclusiones.",
+                "Los conteos incluidos/excluidos no concilian con la aplicación independiente de filtros.",
+            ))
+
+    @staticmethod
+    def check_applied_filters(request, result, findings):
+        if result.applied_filters != request.filters:
+            findings.append(AuditFinding(
+                "APPLIED_FILTERS_MISMATCH",
+                FindingSeverity.BLOCKING,
+                "Los filtros registrados en el resultado no coinciden con la solicitud auditada.",
             ))
 
     @staticmethod

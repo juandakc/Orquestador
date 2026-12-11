@@ -8,6 +8,7 @@ from core.analytics.engine import (
     MetricDefinition,
     MetricOperation,
 )
+from core.analytics.models import FilterCondition, FilterOperator
 from core.audit.engine import AuditEngine
 from core.audit.models import AuditStatus
 from core.ingestion.dataset import Dataset, DatasetColumn, DatasetRow
@@ -348,6 +349,97 @@ class IndependentAuditEngineTests(unittest.TestCase):
 
         self.assertEqual(report.status, AuditStatus.PASSED_WITH_WARNINGS)
         self.assertTrue(any(finding.code == "EMPTY_DATASET" for finding in report.findings))
+
+    def test_audit_passes_filtered_analysis_and_reconciles_excluded_rows(self):
+        request = replace(
+            self.request,
+            include_grand_total=False,
+            filters=(FilterCondition("column_0001", FilterOperator.EQUALS, "Norte"),),
+        )
+        analysis = AnalysisEngine().analyze(self.dataset, self.mappings, request)
+
+        report = self.auditor.audit(self.dataset, self.mappings, request, analysis)
+
+        self.assertEqual(report.status, AuditStatus.PASSED)
+        self.assertEqual(analysis.included_row_count, 2)
+        self.assertEqual(analysis.excluded_row_count, 2)
+        self.assertEqual(analysis.records[0].source_row_numbers, (2, 4))
+
+    def test_audit_fails_when_filtered_out_row_is_included_in_lineage(self):
+        request = replace(
+            self.request,
+            include_grand_total=False,
+            filters=(FilterCondition("column_0001", FilterOperator.EQUALS, "Norte"),),
+        )
+        analysis = AnalysisEngine().analyze(self.dataset, self.mappings, request)
+        tampered_record = replace(
+            analysis.records[0],
+            source_row_numbers=(2, 3, 4),
+        )
+        tampered = replace(analysis, records=(tampered_record,))
+
+        report = self.auditor.audit(self.dataset, self.mappings, request, tampered)
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "ROW_LINEAGE_MISMATCH" for finding in report.findings))
+
+    def test_audit_fails_when_filter_counts_do_not_reconcile(self):
+        request = replace(
+            self.request,
+            include_grand_total=False,
+            filters=(FilterCondition("column_0001", FilterOperator.EQUALS, "Norte"),),
+        )
+        analysis = AnalysisEngine().analyze(self.dataset, self.mappings, request)
+        tampered = replace(analysis, excluded_row_count=1)
+
+        report = self.auditor.audit(self.dataset, self.mappings, request, tampered)
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "ROW_COUNT_RECONCILIATION_FAILED" for finding in report.findings))
+
+    def test_audit_fails_with_row_evidence_when_filter_source_value_is_invalid(self):
+        dataset = replace(
+            self.dataset,
+            rows=(
+                self.dataset.rows[0],
+                replace(self.dataset.rows[1], values=("Sur", "no válido", "A-02")),
+                *self.dataset.rows[2:],
+            ),
+        )
+        request = replace(
+            self.request,
+            include_grand_total=False,
+            filters=(FilterCondition("column_0002", FilterOperator.EQUALS, Decimal("250.50")),),
+        )
+
+        report = self.auditor.audit(dataset, self.mappings, request, self.analysis)
+
+        finding = next(
+            finding for finding in report.findings
+            if finding.code == "FILTER_RECOMPUTATION_FAILED"
+        )
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertEqual(finding.affected_row_numbers, (3,))
+        self.assertEqual(finding.column_id, "column_0002")
+
+    def test_audit_reapplies_filter_instead_of_trusting_analysis_result(self):
+        request = replace(
+            self.request,
+            include_grand_total=False,
+            filters=(FilterCondition("column_0001", FilterOperator.EQUALS, "Norte"),),
+        )
+        unfiltered = replace(request, filters=())
+        incorrect_analysis = AnalysisEngine().analyze(self.dataset, self.mappings, unfiltered)
+
+        report = self.auditor.audit(
+            self.dataset,
+            self.mappings,
+            request,
+            incorrect_analysis,
+        )
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "ROW_COUNT_RECONCILIATION_FAILED" for finding in report.findings))
 
     def test_missing_analysis_result_is_not_audited(self):
         report = self.auditor.audit(self.dataset, self.mappings, self.request, None)

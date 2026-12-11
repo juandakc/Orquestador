@@ -8,11 +8,12 @@ from .models import AuditFinding, FindingSeverity
 
 class AuditReconciler:
     @classmethod
-    def expected_groups(cls, dataset, request, column_indexes):
+    def expected_groups(cls, dataset, request, column_indexes, included_row_indexes):
         if not request.group_by:
-            return {(): ((), list(range(dataset.row_count)))}
+            return {(): ((), list(included_row_indexes))}
         groups = {}
-        for row_index, row in enumerate(dataset.rows):
+        for row_index in included_row_indexes:
+            row = dataset.rows[row_index]
             dimensions = tuple(
                 row.values[column_indexes[column_id]]
                 if column_indexes[column_id] < len(row.values)
@@ -100,6 +101,7 @@ class AuditReconciler:
         actual_groups,
         grand_totals,
         findings,
+        included_row_indexes,
     ):
         expected_keys = set(expected_groups)
         actual_keys = set(actual_groups)
@@ -116,7 +118,9 @@ class AuditReconciler:
                 "El resultado contiene grupos que no existen en las filas fuente.",
             ))
 
-        expected_rows = tuple(row.source_row_number for row in dataset.rows)
+        expected_rows = tuple(
+            dataset.rows[index].source_row_number for index in included_row_indexes
+        )
         actual_rows = [
             row_number
             for record in actual_groups.values()
