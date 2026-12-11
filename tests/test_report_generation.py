@@ -1,0 +1,190 @@
+import tempfile
+import unittest
+from decimal import Decimal
+from pathlib import Path
+
+from openpyxl import Workbook, load_workbook
+from PIL import Image as PILImage, ImageDraw
+
+from core.audit.models import AuditStatus
+from core.analytics.models import MetricOperation
+from core.business_intelligence.models import (
+    BusinessInsight,
+    BusinessIntelligenceResult,
+    InsightKind,
+)
+from core.branding.service import BrandingService
+from core.reports.generator import (
+    ReportApprovalRequiredError,
+    ReportFormat,
+    ReportGenerator,
+    StaleReportPreviewError,
+)
+
+
+class ReportGenerationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.root = Path(self.temp_dir.name)
+        self.assets = self.root / "assets"
+        self.assets.mkdir()
+        self.logo = self.assets / "marina_vital_logo.png"
+        image = PILImage.new("RGB", (120, 40), "white")
+        ImageDraw.Draw(image).text((5, 10), "MARINA VITAL", fill="black")
+        image.save(self.logo)
+        self.template = self.assets / "marina_vital_template.xlsx"
+        workbook = Workbook()
+        workbook.active.title = "PLANTILLA"
+        workbook.save(self.template)
+
+        self.branding = BrandingService(assets_root=self.assets)
+        self.generator = ReportGenerator(
+            branding_service=self.branding,
+            output_root=self.root / "reports",
+        )
+        self.business_result = BusinessIntelligenceResult(
+            source_sha256="a" * 64,
+            audit_status=AuditStatus.PASSED,
+            total_row_count=2,
+            included_row_count=2,
+            excluded_row_count=0,
+            applied_filters=(),
+            insights=(
+                BusinessInsight(
+                    kind=InsightKind.FACT,
+                    code="VERIFIED_METRIC",
+                    title="Total facturado",
+                    metric_name="total_invoiced",
+                    metric_operation=MetricOperation.SUM,
+                    value=Decimal("1250.50"),
+                    source_row_numbers=(2, 3),
+                    non_null_count=2,
+                    null_count=0,
+                    evidence=("source_sha256=" + "a" * 64,),
+                ),
+                BusinessInsight(
+                    kind=InsightKind.LIMITATION,
+                    code="ANALYSIS_LIMITATION_001",
+                    title="Advertencia",
+                    message="Una observación requiere revisión.",
+                ),
+            ),
+            warnings=("Una observación requiere revisión.",),
+        )
+
+    def test_branding_profile_resolves_central_logo_and_template(self):
+        profile = self.branding.get_profile("marina_vital")
+
+        self.assertEqual(profile.company_name, "Marina Vital")
+        self.assertEqual(profile.logo_path, self.logo)
+        self.assertEqual(profile.excel_template_path, self.template)
+
+    def test_preview_creates_draft_for_all_supported_formats(self):
+        for report_format in ReportFormat:
+            with self.subTest(report_format=report_format):
+                preview = self.generator.preview(
+                    self.business_result,
+                    report_format,
+                    title="Informe financiero",
+                )
+
+                self.assertTrue(preview.path.is_file())
+                self.assertTrue(preview.draft)
+                self.assertEqual(preview.source_sha256, self.business_result.source_sha256)
+                self.assertEqual(preview.format, report_format)
+
+    def test_excel_preview_preserves_template_and_adds_report_sheet(self):
+        preview = self.generator.preview(
+            self.business_result,
+            ReportFormat.XLSX,
+            title="Informe financiero",
+        )
+        workbook = load_workbook(preview.path)
+
+        self.assertIn("PLANTILLA", workbook.sheetnames)
+        self.assertIn("INFORME", workbook.sheetnames)
+        sheet = workbook["INFORME"]
+        self.assertIn("BORRADOR", sheet["A2"].value)
+        self.assertEqual(len(sheet._images), 1)
+
+    def test_finalize_requires_explicit_approval(self):
+        preview = self.generator.preview(
+            self.business_result,
+            ReportFormat.XLSX,
+            title="Informe financiero",
+        )
+
+        with self.assertRaises(ReportApprovalRequiredError):
+            self.generator.finalize(
+                preview,
+                self.business_result,
+                approved=False,
+            )
+
+    def test_finalize_creates_final_artifact_without_draft_marker(self):
+        preview = self.generator.preview(
+            self.business_result,
+            ReportFormat.XLSX,
+            title="Informe financiero",
+        )
+
+        artifact = self.generator.finalize(
+            preview,
+            self.business_result,
+            approved=True,
+        )
+        workbook = load_workbook(artifact.path)
+
+        self.assertTrue(artifact.path.is_file())
+        self.assertFalse(artifact.draft)
+        self.assertNotIn("BORRADOR", str(workbook["INFORME"]["A2"].value))
+
+    def test_preview_cannot_be_finalized_with_changed_business_data(self):
+        preview = self.generator.preview(
+            self.business_result,
+            ReportFormat.PDF,
+            title="Informe financiero",
+        )
+        changed_result = BusinessIntelligenceResult(
+            **{
+                **self.business_result.__dict__,
+                "source_sha256": "b" * 64,
+            }
+        )
+
+        with self.assertRaises(StaleReportPreviewError):
+            self.generator.finalize(preview, changed_result, approved=True)
+
+    def test_missing_logo_blocks_report_generation(self):
+        self.logo.unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.generator.preview(
+                self.business_result,
+                ReportFormat.PDF,
+                title="Informe financiero",
+            )
+
+    def test_missing_excel_template_blocks_xlsx_preview(self):
+        self.template.unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.generator.preview(
+                self.business_result,
+                ReportFormat.XLSX,
+                title="Informe financiero",
+            )
+
+    def test_non_reportable_business_result_is_rejected(self):
+        result = BusinessIntelligenceResult(
+            **{
+                **self.business_result.__dict__,
+                "audit_status": AuditStatus.FAILED,
+            }
+        )
+
+        with self.assertRaises(ValueError):
+            self.generator.preview(result, ReportFormat.PDF, title="Informe")
+
+
+if __name__ == "__main__":
+    unittest.main()
