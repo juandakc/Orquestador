@@ -348,6 +348,24 @@ class AIAnalysisPlanner:
             dimensions,
             indicators,
         )
+        table_visualizations = tuple(
+            item for item in visualizations if item.kind == "table"
+        )
+        if table_visualizations:
+            if len(table_visualizations) != 1:
+                raise ValueError(
+                    "El motor actual admite una sola tabla de resultados por análisis."
+                )
+            table = table_visualizations[0]
+            if (
+                table.dimension_ids != dimensions
+                or table.indicator_names
+                != tuple(metric.name for metric in indicators)
+            ):
+                raise ValueError(
+                    "La tabla propuesta debe coincidir exactamente con las dimensiones "
+                    "e indicadores que ejecutará el motor determinista."
+                )
         report_structure = cls._string_list(data["report_structure"], maximum=12)
         cls._require_unique(report_structure)
         if any(section not in _REPORT_SECTIONS for section in report_structure):
