@@ -66,6 +66,21 @@ class AnalysisPageTests(unittest.TestCase):
         self.assertIn("350.75", self.page.result_table.item(2, 1).text())
         self.assertIn("3 filas", self.page.coverage_label.text())
 
+    def test_confirmed_text_filter_is_applied_and_reported_in_coverage(self):
+        self.page.set_preparation(self.preparation)
+        self.page.add_filter()
+        self.page.filter_table.cellWidget(0, 0).setCurrentIndex(1)
+        self.page.filter_table.cellWidget(0, 1).setCurrentText("Es igual a")
+        self.page.filter_table.cellWidget(0, 2).setText("Pagadas")
+
+        self.page.run_analysis()
+
+        self.assertTrue(self.page.last_result.reportable)
+        self.assertEqual(self.page.last_result.analysis_result.included_row_count, 2)
+        self.assertEqual(self.page.last_result.analysis_result.excluded_row_count, 1)
+        self.assertEqual(self.page.result_table.rowCount(), 1)
+        self.assertIn("1 excluidas", self.page.coverage_label.text())
+
     def test_invalid_metric_configuration_does_not_show_stale_verified_results(self):
         self.page.set_preparation(self.preparation)
         self.page.run_analysis()
