@@ -279,6 +279,7 @@ class AuditEngine:
             return
         if (
             quality_report.source_name != dataset.source_name
+            or quality_report.source_sha256 != dataset.source_sha256
             or quality_report.sheet_name != dataset.sheet_name
             or quality_report.row_count != dataset.row_count
         ):
@@ -286,6 +287,16 @@ class AuditEngine:
                 "QUALITY_REPORT_SOURCE_MISMATCH",
                 FindingSeverity.BLOCKING,
                 "El informe de calidad no corresponde al mismo archivo, hoja y cantidad de filas auditados.",
+            ))
+            return
+        if (
+            type(quality_report.blank_row_count) is not int
+            or quality_report.blank_row_count != dataset.blank_row_count
+        ):
+            findings.append(AuditFinding(
+                "QUALITY_REPORT_RECONCILIATION_FAILED",
+                FindingSeverity.BLOCKING,
+                "El conteo de filas vacías del informe de calidad no concilia con el dataset.",
             ))
             return
         if not isinstance(quality_report.findings, tuple):
@@ -303,7 +314,48 @@ class AuditEngine:
                     "El informe de calidad contiene un hallazgo con estructura inválida.",
                 ))
                 continue
-            severity_key = (
+            valid_rows = (
+                isinstance(quality_finding.row_numbers, tuple)
+                and all(
+                    type(number) is int
+                    and number in {row.source_row_number for row in dataset.rows}
+                    for number in quality_finding.row_numbers
+                )
+            )
+            valid_evidence = (
+                isinstance(quality_finding.evidence, tuple)
+                and all(isinstance(item, str) for item in quality_finding.evidence)
+            )
+            valid_column = (
+                quality_finding.column_id is None
+                or (
+                    isinstance(quality_finding.column_id, str)
+                    and quality_finding.column_id in {column.id for column in dataset.columns}
+                )
+            )
+            if (
+                not isinstance(quality_finding.code, str)
+                or not isinstance(quality_finding.message, str)
+                or not isinstance(quality_finding.severity, str)
+                or not valid_rows
+                or not valid_evidence
+                or not valid_column
+            ):
+                findings.append(AuditFinding(
+                    "QUALITY_FINDING_INVALID",
+                    FindingSeverity.BLOCKING,
+                    "El informe de calidad contiene código, mensaje, severidad o evidencia inválidos.",
+                ))
+                continue
+            severity_key = quality_finding.severity.casefold()
+            if not severity_key:
+                findings.append(AuditFinding(
+                    "QUALITY_FINDING_INVALID",
+                    FindingSeverity.BLOCKING,
+                    "El hallazgo de calidad no tiene severidad.",
+                ))
+                continue
+            severity = (
                 quality_finding.severity.casefold()
                 if isinstance(quality_finding.severity, str)
                 else None
