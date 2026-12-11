@@ -59,6 +59,9 @@ def build_stylesheet() -> str:
         background: {colors["navigation_hover"]};
         color: {colors["text"]};
     }}
+    QPushButton#navigationButton:focus {{
+        border: 2px solid #93C5FD;
+    }}
     QPushButton#navigationButton[active="true"] {{
         background: {colors["accent_soft"]};
         color: {colors["accent"]};
@@ -127,6 +130,13 @@ def build_stylesheet() -> str:
         gridline-color: {colors["border"]};
         selection-background-color: {colors["accent_soft"]};
         selection-color: {colors["text"]};
+    }}
+    QTableWidget::item, QTableView::item {{
+        padding: 8px 10px;
+        border-bottom: 1px solid #EEF1F5;
+    }}
+    QTableWidget::item:hover, QTableView::item:hover {{
+        background: #F1F5F9;
     }}
     QHeaderView::section {{
         background: #F8FAFC;
