@@ -1,6 +1,6 @@
 """Ventana principal con navegación adaptativa y workspace central."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QPushButton,
     QScrollArea,
+    QStyle,
     QStackedWidget,
     QVBoxLayout,
     QMessageBox,
@@ -103,12 +104,23 @@ class MainWindow(QMainWindow):
         separator.setStyleSheet("color: #E5E7EB;")
         layout.addWidget(separator)
 
+        navigation_icons = {
+            "home": QStyle.StandardPixmap.SP_DirHomeIcon,
+            "projects": QStyle.StandardPixmap.SP_DirIcon,
+            "data": QStyle.StandardPixmap.SP_DriveHDIcon,
+            "analysis": QStyle.StandardPixmap.SP_ComputerIcon,
+            "reports": QStyle.StandardPixmap.SP_FileIcon,
+            "history": QStyle.StandardPixmap.SP_BrowserReload,
+            "settings": QStyle.StandardPixmap.SP_FileDialogDetailedView,
+        }
         self.navigation_buttons = {}
         for page_key, label in NAVIGATION:
             button = QPushButton(label)
             button.setObjectName("navigationButton")
             button.setAccessibleName(label)
             button.setToolTip(label)
+            button.setIcon(self.style().standardIcon(navigation_icons[page_key]))
+            button.setIconSize(QSize(18, 18))
             button.setProperty("compact", False)
             button.setProperty("active", False)
             button.clicked.connect(
@@ -364,23 +376,11 @@ class MainWindow(QMainWindow):
         self.project_summary.setVisible(width >= 980)
         self.project_summary.setToolTip(self.project_summary.text())
 
-        compact_labels = {
-            "home": "IN",
-            "projects": "PR",
-            "data": "DA",
-            "analysis": "AN",
-            "reports": "IF",
-            "history": "HI",
-            "settings": "CO",
-        }
         labels = dict(NAVIGATION)
         for page_key, button in self.navigation_buttons.items():
-            button.setText(
-                compact_labels[page_key]
-                if compact_navigation
-                else labels[page_key]
-            )
+            button.setText("" if compact_navigation else labels[page_key])
             button.setToolTip(labels[page_key] if compact_navigation else "")
+            button.setAccessibleName(labels[page_key])
             button.setProperty("compact", compact_navigation)
             button.style().unpolish(button)
             button.style().polish(button)
