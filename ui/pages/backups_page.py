@@ -2,14 +2,17 @@
 
 import logging
 import sqlite3
+from dataclasses import replace
 from datetime import datetime
 
 from PySide6.QtCore import QThread, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QFormLayout,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -21,6 +24,11 @@ from core.platform.backups import (
     BackupIntegrityError,
     BackupRestoreError,
     BackupValidationError,
+)
+from core.platform.runtime_config import (
+    ConfigCorruptionError,
+    RuntimeConfig,
+    RuntimeConfigStore,
 )
 
 
@@ -64,9 +72,17 @@ class BackupsPage(QWidget):
 
     restoration_completed = Signal(object)
 
-    def __init__(self, backup_service, manual_backups_enabled=True, parent=None):
+    def __init__(
+        self,
+        backup_service,
+        config_store: RuntimeConfigStore,
+        manual_backups_enabled=True,
+        parent=None,
+    ):
         super().__init__(parent)
         self.backup_service = backup_service
+        self.config_store = config_store
+        self.runtime_config = self.config_store.load()
         self.manual_backups_enabled = manual_backups_enabled
         self.entries = []
         self._task = None
@@ -88,6 +104,51 @@ class BackupsPage(QWidget):
         description.setWordWrap(True)
         layout.addWidget(heading)
         layout.addWidget(description)
+
+        security_heading = QLabel("Privacidad y seguridad")
+        security_heading.setObjectName("sectionTitle")
+        self.security_summary_label = QLabel(
+            self._security_summary(self.runtime_config)
+        )
+        self.security_summary_label.setWordWrap(True)
+        layout.addWidget(security_heading)
+        layout.addWidget(self.security_summary_label)
+
+        config_heading = QLabel("Programación y retención")
+        config_heading.setObjectName("sectionTitle")
+        config_form = QFormLayout()
+        self.backup_interval_input = QSpinBox()
+        self.backup_interval_input.setRange(1, 168)
+        self.backup_interval_input.setValue(
+            self.runtime_config.backup_interval_hours
+        )
+        config_form.addRow(
+            "Intervalo automático (horas)",
+            self.backup_interval_input,
+        )
+
+        self.backup_retention_input = QSpinBox()
+        self.backup_retention_input.setRange(1, 3650)
+        self.backup_retention_input.setValue(
+            self.runtime_config.backup_retention_days
+        )
+        config_form.addRow(
+            "Retención de respaldos (días)",
+            self.backup_retention_input,
+        )
+
+        self.save_config_button = QPushButton("Guardar configuración")
+        self.config_status_label = QLabel(
+            "Configuración cargada desde el almacenamiento local."
+        )
+        self.config_status_label.setWordWrap(True)
+        self.config_status_label.setObjectName("muted")
+        config_actions = QHBoxLayout()
+        config_actions.addWidget(self.save_config_button)
+        config_actions.addWidget(self.config_status_label, 1)
+        layout.addWidget(config_heading)
+        layout.addLayout(config_form)
+        layout.addLayout(config_actions)
 
         toolbar = QHBoxLayout()
         self.create_button = QPushButton("Crear respaldo manual")
@@ -128,11 +189,57 @@ class BackupsPage(QWidget):
 
         self.create_button.clicked.connect(self.create_backup)
         self.refresh_button.clicked.connect(self.refresh)
+        self.save_config_button.clicked.connect(self.save_configuration)
         self.verify_button.clicked.connect(self.verify_selected)
         self.restore_button.clicked.connect(self.restore_selected)
         self.backup_table.itemSelectionChanged.connect(self._update_action_state)
         self._set_busy(False)
         self.refresh()
+
+    @staticmethod
+    def _security_summary(config: RuntimeConfig) -> str:
+        local_ai = "habilitada" if config.local_ai_enabled else "deshabilitada"
+        if config.external_ai_enabled:
+            external_ai = (
+                "marcada como habilitada, pero el Gateway externo no está integrado"
+            )
+        else:
+            external_ai = "desactivada"
+        return "\n".join(
+            (
+                f"IA local: {local_ai}.",
+                f"IA externa: {external_ai}.",
+                "Toda transferencia externa requiere autorización por operación.",
+                "Los registros son locales y las actualizaciones son manuales.",
+                "Base de datos SQLite local de usuario único; almacenamiento administrado.",
+            )
+        )
+
+    def save_configuration(self):
+        try:
+            current = self.config_store.load()
+            updated = replace(
+                current,
+                backup_interval_hours=self.backup_interval_input.value(),
+                backup_retention_days=self.backup_retention_input.value(),
+            )
+            self.config_store.save(updated)
+        except (
+            ConfigCorruptionError,
+            OSError,
+            sqlite3.Error,
+            TypeError,
+            ValueError,
+        ) as exc:
+            logger.error("No se pudo guardar la configuración runtime: %s", exc)
+            self.config_status_label.setText(
+                f"No se pudo guardar la configuración local: {exc}"
+            )
+            return
+
+        self.runtime_config = updated
+        self.security_summary_label.setText(self._security_summary(updated))
+        self.config_status_label.setText("Configuración guardada.")
 
     def refresh(self):
         self.status_label.setText("Consultando respaldos e integridad...")
@@ -305,6 +412,9 @@ class BackupsPage(QWidget):
         self.create_button.setEnabled(
             not busy and self.manual_backups_enabled
         )
+        self.backup_interval_input.setEnabled(not busy)
+        self.backup_retention_input.setEnabled(not busy)
+        self.save_config_button.setEnabled(not busy)
         self.refresh_button.setEnabled(not busy)
         self.backup_table.setEnabled(not busy)
         if busy:
