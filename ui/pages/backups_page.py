@@ -115,9 +115,12 @@ class BackupsPage(QWidget):
         config_store: RuntimeConfigStore,
         manual_backups_enabled=True,
         parent=None,
+        *,
+        ollama_provider=None,
     ):
         super().__init__(parent)
         self.backup_service = backup_service
+        self.ollama_provider = ollama_provider
         self.config_store = config_store
         self.runtime_config = self.config_store.load()
         self.manual_backups_enabled = manual_backups_enabled
