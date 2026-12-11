@@ -23,6 +23,7 @@ SUPPORTED_EXTENSIONS = frozenset({".csv", ".xlsx", ".xlsm"})
 
 class FilesPage(QWidget):
     source_file_selected = Signal(object)
+    preparation_completed = Signal(object)
 
     def __init__(self, source_file_service, preparation_service=None, parent=None):
         super().__init__(parent)
@@ -154,10 +155,13 @@ class FilesPage(QWidget):
         )
         dialog.exec()
         if dialog.preparation_result is not None:
+            preparation = dialog.preparation_result
             self.message_label.setText(
                 f"Preparación de {self.current_source_file.original_name}: "
-                f"{dialog.preparation_result.status.value}."
+                f"{preparation.status.value}."
             )
+            if preparation.ready_for_semantic_analysis:
+                self.preparation_completed.emit(preparation)
 
     def _update_enabled_state(self):
         self.import_button.setEnabled(self.project is not None)
