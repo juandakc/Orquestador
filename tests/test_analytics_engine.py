@@ -238,6 +238,27 @@ class AnalyticsEngineTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual([dict(record.dimensions)["column_0001"] for record in first.records], ["Norte", "Sur"])
 
+    def test_blank_rows_are_retained_and_reported_in_results(self):
+        dataset = self.dataset.__class__(
+            **{
+                **self.dataset.__dict__,
+                "rows": self.dataset.rows + (DatasetRow(6, (None, None, None, None), 4, True),),
+                "warnings": ("El dataset conserva una fila vacía.",),
+            }
+        )
+        request = AnalysisRequest(
+            group_by=(),
+            metrics=(MetricDefinition("rows", "Filas", MetricOperation.COUNT),),
+        )
+
+        result = self.engine.analyze(dataset, self.mappings, request)
+
+        self.assertEqual(result.total_row_count, 5)
+        self.assertEqual(result.included_row_count, 5)
+        self.assertEqual(result.records[0].metric("rows").value, 5)
+        self.assertTrue(any("fila(s) vacía(s)" in warning for warning in result.warnings))
+        self.assertIn("El dataset conserva una fila vacía.", result.warnings)
+
     def test_source_dataset_is_not_mutated(self):
         original = self.dataset
 
