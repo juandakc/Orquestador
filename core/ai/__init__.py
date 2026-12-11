@@ -1,5 +1,13 @@
 """AI Gateway y contratos neutrales respecto a proveedores."""
 
+from .analysis_planner import (
+    AIAnalysisPlan,
+    AIAnalysisPlanner,
+    AnalysisPlanNotExecutableError,
+    ComparisonProposal,
+    PeriodProposal,
+    VisualizationProposal,
+)
 from .contracts import (
     AIMessage,
     AIProvider,
@@ -33,6 +41,8 @@ from .gateway import AIGateway
 from .ollama import OllamaProvider
 
 __all__ = [
+    "AIAnalysisPlan",
+    "AIAnalysisPlanner",
     "AIExternalAuthorizationError",
     "AIGateway",
     "AIGatewayError",
@@ -51,13 +61,17 @@ __all__ = [
     "AIRequestCancelled",
     "AIResponse",
     "AIResponseValidationError",
+    "AnalysisPlanNotExecutableError",
     "AISettings",
     "CancellationToken",
+    "ComparisonProposal",
     "ExternalAuthorizer",
     "ExternalTransfer",
     "GatewayLimits",
     "OllamaProvider",
+    "PeriodProposal",
     "ProviderCall",
     "ProviderResponse",
     "StructuredOutputParser",
+    "VisualizationProposal",
 ]

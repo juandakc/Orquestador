@@ -9,6 +9,7 @@ from core.branding.service import BrandingService
 from core.reporting.generator import ReportGenerator
 from core.audit.engine import AuditEngine
 from core.ai import AIGateway
+from core.ai.analysis_planner import AIAnalysisPlanner
 from core.ingestion.preparation import DatasetPreparationService
 from core.platform.application import ApplicationContext
 from core.platform.backups import BackupService
@@ -37,6 +38,8 @@ class ApplicationContextTests(unittest.TestCase):
         self.assertIsInstance(context.report_generator, ReportGenerator)
         self.assertIsInstance(context.backup_service, BackupService)
         self.assertIsInstance(context.ai_gateway, AIGateway)
+        self.assertIsInstance(context.ai_analysis_planner, AIAnalysisPlanner)
+        self.assertIs(context.ai_analysis_planner._gateway, context.ai_gateway)
         self.assertEqual(context.report_generator.output_root, self.paths.reports_dir)
         self.assertEqual(context.config, RuntimeConfig())
         self.assertEqual(context.database.schema_version, 4)

@@ -1,15 +1,18 @@
 """Workspace para configurar, ejecutar y revisar análisis auditados."""
 
+import logging
 import re
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QThread, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFormLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -17,6 +20,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.ai.analysis_planner import AIAnalysisPlan, AnalysisPlanNotExecutableError
+from core.ai.contracts import CancellationToken
+from core.ai.errors import AIGatewayError
+from core.analytics.capabilities import (
+    AnalysisCapabilityStatus,
+    get_analysis_capability,
+    get_analysis_capability_catalog,
+)
 from core.analytics.models import (
     AnalysisRequest,
     FilterCondition,
@@ -25,6 +36,9 @@ from core.analytics.models import (
     MetricOperation,
 )
 from core.analytics.workflow import WorkflowStatus
+
+
+logger = logging.getLogger(__name__)
 
 
 OPERATION_LABELS = {
@@ -43,18 +57,60 @@ FILTER_OPERATOR_LABELS = {
 }
 
 
+class _AnalysisPlanTask(QThread):
+    succeeded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(
+        self,
+        planner,
+        preparation,
+        business_request: str,
+        cancellation: CancellationToken,
+        parent=None,
+    ):
+        super().__init__(parent)
+        self.planner = planner
+        self.preparation = preparation
+        self.business_request = business_request
+        self.cancellation = cancellation
+
+    def run(self):
+        try:
+            plan = self.planner.propose(
+                self.preparation,
+                self.business_request,
+                cancellation=self.cancellation,
+            )
+        except (AIGatewayError, ValueError) as exc:
+            self.failed.emit(str(exc))
+        except Exception as exc:
+            logger.error(
+                "Unexpected analysis planning failure error_type=%s",
+                type(exc).__name__,
+            )
+            self.failed.emit("Ocurrió un error inesperado al preparar el plan.")
+        else:
+            self.succeeded.emit(plan)
+
+
 class AnalysisPage(QWidget):
     """Configura métricas y agrupación; nunca expone como verificado un resultado no auditado."""
 
     analysis_completed = Signal(object)
     analysis_attempted = Signal(object, object)
 
-    def __init__(self, analysis_workflow, parent=None):
+    def __init__(self, analysis_workflow, parent=None, *, ai_planner=None):
         super().__init__(parent)
         self.analysis_workflow = analysis_workflow
+        self.ai_planner = ai_planner
         self.preparation = None
         self.last_result = None
         self.last_request = None
+        self.ai_plan: AIAnalysisPlan | None = None
+        self._plan_task: _AnalysisPlanTask | None = None
+        self._plan_cancellation: CancellationToken | None = None
+        self._plan_generation = 0
         self._mappings = {}
         self._columns = {}
 
@@ -75,6 +131,48 @@ class AnalysisPage(QWidget):
         self.source_label = QLabel("No hay un dataset preparado.")
         self.source_label.setObjectName("muted")
         layout.addWidget(self.source_label)
+
+        plan_box = QGroupBox("Planificación empresarial asistida por IA")
+        plan_layout = QVBoxLayout(plan_box)
+        plan_description = QLabel(
+            "La IA interpreta la solicitud y propone un plan estructurado. Solo se envían "
+            "metadatos y mappings confirmados; no se envían filas. Revisa y aprueba el plan "
+            "antes de ejecutar el motor analítico determinista y su auditoría independiente."
+        )
+        plan_description.setWordWrap(True)
+        plan_layout.addWidget(plan_description)
+        self.capability_catalog_label = QLabel(
+            self._capability_catalog_summary()
+        )
+        self.capability_catalog_label.setWordWrap(True)
+        self.capability_catalog_label.setObjectName("muted")
+        plan_layout.addWidget(self.capability_catalog_label)
+        self.plan_request_input = QPlainTextEdit()
+        self.plan_request_input.setPlaceholderText(
+            "Describe el análisis empresarial que necesitas..."
+        )
+        self.plan_request_input.setMaximumHeight(82)
+        plan_layout.addWidget(self.plan_request_input)
+        plan_actions = QHBoxLayout()
+        self.generate_plan_button = QPushButton("Proponer plan con IA")
+        self.approve_plan_button = QPushButton("Aprobar plan y ejecutar análisis")
+        self.approve_plan_button.setObjectName("primaryButton")
+        self.generate_plan_button.setEnabled(False)
+        self.approve_plan_button.setEnabled(False)
+        plan_actions.addWidget(self.generate_plan_button)
+        plan_actions.addWidget(self.approve_plan_button)
+        plan_layout.addLayout(plan_actions)
+        self.plan_status_label = QLabel(
+            "El modelo local se configura en Configuración. El análisis manual no depende de la IA."
+        )
+        self.plan_status_label.setWordWrap(True)
+        plan_layout.addWidget(self.plan_status_label)
+        self.plan_preview = QPlainTextEdit()
+        self.plan_preview.setReadOnly(True)
+        self.plan_preview.setMaximumHeight(180)
+        self.plan_preview.setPlaceholderText("La propuesta revisable aparecerá aquí.")
+        plan_layout.addWidget(self.plan_preview)
+        layout.addWidget(plan_box)
 
         grouping = QWidget()
         grouping_layout = QFormLayout(grouping)
@@ -140,10 +238,17 @@ class AnalysisPage(QWidget):
         self.add_metric_button.clicked.connect(self.add_metric)
         self.add_filter_button.clicked.connect(self.add_filter)
         self.run_button.clicked.connect(self.run_analysis)
+        self.generate_plan_button.clicked.connect(self.propose_ai_plan)
+        self.approve_plan_button.clicked.connect(self.approve_ai_plan)
+        self.plan_request_input.textChanged.connect(self._invalidate_ai_plan)
         self.group_combo.currentIndexChanged.connect(self._update_grand_total_state)
 
     def set_preparation(self, preparation):
         """Recibe exclusivamente el resultado de preparación generado en Datos."""
+        self._plan_generation += 1
+        if self._plan_cancellation is not None:
+            self._plan_cancellation.cancel()
+        self._clear_ai_plan()
         self.preparation = preparation
         self.analysis_completed.emit(None)
         self.last_result = None
@@ -173,6 +278,7 @@ class AnalysisPage(QWidget):
                 "Completa la selección de hoja, encabezado y mappings confirmados en Datos."
             )
             self.run_button.setEnabled(False)
+            self._update_plan_button_state()
             return
 
         self._mappings = {
@@ -199,6 +305,287 @@ class AnalysisPage(QWidget):
         self.status_label.setText("Dataset preparado. Configura al menos una métrica.")
         self.run_button.setEnabled(True)
         self.add_metric()
+        self._update_plan_button_state()
+
+    @property
+    def planning_in_progress(self) -> bool:
+        return self._plan_task is not None and self._plan_task.isRunning()
+
+    @staticmethod
+    def _capability_catalog_summary() -> str:
+        capabilities = get_analysis_capability_catalog()
+        available = [
+            item.identifier
+            for item in capabilities
+            if item.status is AnalysisCapabilityStatus.AVAILABLE
+        ]
+        planned = [
+            item.identifier
+            for item in capabilities
+            if item.status is AnalysisCapabilityStatus.PLANNED
+        ]
+        independently_audited = [
+            item.identifier
+            for item in capabilities
+            if item.independently_audited
+        ]
+        unsupported = [
+            item.identifier
+            for item in capabilities
+            if item.status is AnalysisCapabilityStatus.UNSUPPORTED
+        ]
+        return (
+            "Disponibles para ejecución determinista: "
+            + ", ".join(available)
+            + ". Con auditoría independiente: "
+            + ", ".join(independently_audited)
+            + ". Propuestas futuras (no ejecutables): "
+            + ", ".join(planned)
+            + ". No soportado: "
+            + ", ".join(unsupported)
+            + "."
+        )
+
+    def _update_plan_button_state(self):
+        prepared = (
+            self.preparation is not None
+            and getattr(self.preparation, "ready_for_semantic_analysis", False)
+            and self.preparation.dataset is not None
+        )
+        self.generate_plan_button.setEnabled(
+            self.ai_planner is not None
+            and prepared
+            and not self.planning_in_progress
+        )
+
+    def _clear_ai_plan(self):
+        self.ai_plan = None
+        self.approve_plan_button.setEnabled(False)
+        self.plan_preview.clear()
+
+    def _invalidate_ai_plan(self):
+        if self._plan_task is not None:
+            self._plan_generation += 1
+            if self._plan_cancellation is not None:
+                self._plan_cancellation.cancel()
+            self.plan_status_label.setText(
+                "La solicitud cambió; se descartará la propuesta en curso."
+            )
+        if self.ai_plan is not None:
+            self._clear_ai_plan()
+            self.plan_status_label.setText(
+                "La solicitud cambió. Genera y revisa una nueva propuesta."
+            )
+
+    def propose_ai_plan(self):
+        if self.ai_planner is None:
+            self.plan_status_label.setText(
+                "La planificación con IA no está disponible en este contexto."
+            )
+            return None
+        if self.preparation is None or not self.preparation.ready_for_semantic_analysis:
+            self.plan_status_label.setText(
+                "Confirma la preparación y los mappings antes de solicitar un plan."
+            )
+            return None
+        if self._plan_task is not None:
+            self.plan_status_label.setText(
+                "Espera a que termine la solicitud de planificación actual."
+            )
+            return None
+        business_request = self.plan_request_input.toPlainText().strip()
+        if not business_request:
+            self.plan_status_label.setText("Escribe la solicitud empresarial que deseas analizar.")
+            return None
+
+        self._clear_ai_plan()
+        self._plan_generation += 1
+        generation = self._plan_generation
+        cancellation = CancellationToken()
+        task = _AnalysisPlanTask(
+            self.ai_planner,
+            self.preparation,
+            business_request,
+            cancellation,
+            self,
+        )
+        self._plan_cancellation = cancellation
+        self._plan_task = task
+        task.succeeded.connect(
+            lambda plan: self._on_plan_succeeded(generation, task, plan)
+        )
+        task.failed.connect(
+            lambda message: self._on_plan_failed(generation, task, message)
+        )
+        task.finished.connect(lambda: self._on_plan_finished(task))
+        self.plan_status_label.setText(
+            "Solicitando una propuesta local. No se transfieren filas del dataset."
+        )
+        self.generate_plan_button.setEnabled(False)
+        task.start()
+        return task
+
+    def _on_plan_succeeded(self, generation, task, plan):
+        if (
+            generation != self._plan_generation
+            or task is not self._plan_task
+            or self.preparation is not task.preparation
+        ):
+            return
+        if not isinstance(plan, AIAnalysisPlan):
+            self._on_plan_failed(
+                generation,
+                task,
+                "El planificador devolvió una respuesta inválida.",
+            )
+            return
+        self.ai_plan = plan
+        self.plan_preview.setPlainText(self._format_plan(plan))
+        self.approve_plan_button.setEnabled(plan.is_executable)
+        if plan.clarification_questions:
+            self.plan_status_label.setText(
+                "Responde las preguntas de aclaración y solicita una nueva propuesta; este plan no se ejecutará."
+            )
+        elif plan.blocking_capabilities:
+            self.plan_status_label.setText(
+                "La propuesta incluye capacidades futuras. No se ejecutarán ni se sustituirán silenciosamente."
+            )
+        else:
+            self.plan_status_label.setText(
+                "Revisa la propuesta. El motor determinista solo se ejecutará al aprobarla explícitamente."
+            )
+
+    def _on_plan_failed(self, generation, task, message):
+        if generation != self._plan_generation or task is not self._plan_task:
+            return
+        self._clear_ai_plan()
+        self.plan_status_label.setText(
+            f"No se pudo proponer el plan: {message}"
+        )
+
+    def _on_plan_finished(self, task):
+        if self._plan_task is task:
+            self._plan_task = None
+            self._plan_cancellation = None
+        self._update_plan_button_state()
+
+    def _format_plan(self, plan: AIAnalysisPlan) -> str:
+        lines = [
+            f"Fuente propuesta: {plan.source_id}",
+            "Columnas seleccionadas: "
+            + (
+                ", ".join(
+                    self._format_column_label(column_id)
+                    for column_id in plan.selected_column_ids
+                )
+                or "ninguna"
+            ),
+            "Dimensiones: "
+            + (
+                ", ".join(
+                    self._format_column_label(column_id)
+                    for column_id in plan.dimensions
+                )
+                or "ninguna"
+            ),
+            "Indicadores:",
+        ]
+        lines.extend(
+            f"- {item.label}: {item.operation.value}"
+            f"({self._format_column_label(item.column_id) if item.column_id else 'filas'})"
+            f" [{item.name}]"
+            for item in plan.indicators
+        )
+        lines.append(
+            "Filtros: "
+            + (
+                "; ".join(
+                    f"{self._format_column_label(item.column_id)} "
+                    f"{item.operator.value} {item.value!r}"
+                    for item in plan.filters
+                )
+                or "ninguno"
+            )
+        )
+        lines.append(
+            "Períodos: "
+            + (
+                "; ".join(
+                    f"{self._format_column_label(item.column_id)} {item.granularity} "
+                    f"{item.start_date or 'inicio abierto'}–{item.end_date or 'fin abierto'}"
+                    for item in plan.periods
+                )
+                or "ninguno"
+            )
+        )
+        lines.append(
+            "Comparaciones: "
+            + (
+                "; ".join(
+                    (
+                        f"{item.kind} por {self._format_column_label(item.dimension_id)}"
+                        if item.kind == "by_dimension"
+                        else (
+                            f"{item.kind} en "
+                            f"{self._format_column_label(item.date_column_id)}: "
+                            f"{item.baseline_start_date}–{item.baseline_end_date} vs "
+                            f"{item.comparison_start_date}–{item.comparison_end_date}"
+                        )
+                    )
+                    for item in plan.comparisons
+                )
+                or "ninguna"
+            )
+        )
+        lines.append(
+            "Visualizaciones: "
+            + (
+                "; ".join(
+                    f"{item.kind}: dimensiones "
+                    f"[{', '.join(self._format_column_label(value) for value in item.dimension_ids)}], "
+                    f"indicadores [{', '.join(item.indicator_names)}]"
+                    for item in plan.visualizations
+                )
+                or "ninguna"
+            )
+        )
+        lines.append("Estructura propuesta: " + ", ".join(plan.report_structure))
+        lines.append("Supuestos: " + ("; ".join(plan.assumptions) or "ninguno"))
+        lines.append(
+            "Preguntas de aclaración: "
+            + ("; ".join(plan.clarification_questions) or "ninguna")
+        )
+        if plan.blocking_capabilities:
+            lines.append("Capacidades propuestas no ejecutables:")
+            lines.extend(
+                f"- {identifier} ({get_analysis_capability(identifier).status.value})"
+                for identifier in plan.blocking_capabilities
+            )
+        return "\n".join(lines)
+
+    def _format_column_label(self, column_id: str) -> str:
+        column = self._columns.get(column_id)
+        if column is None:
+            return column_id
+        return f"{column.display_label} ({column_id})"
+
+    def approve_ai_plan(self):
+        plan = self.ai_plan
+        if not isinstance(plan, AIAnalysisPlan) or not plan.is_executable:
+            self.plan_status_label.setText(
+                "El plan no puede ejecutarse hasta resolver aclaraciones y capacidades no disponibles."
+            )
+            return None
+        try:
+            request = plan.to_analysis_request()
+        except AnalysisPlanNotExecutableError as exc:
+            self.plan_status_label.setText(str(exc))
+            return None
+        self.approve_plan_button.setEnabled(False)
+        self.plan_status_label.setText(
+            "Plan aprobado. Ejecutando el motor determinista y la auditoría independiente."
+        )
+        return self.run_analysis(request=request)
 
     def add_metric(self):
         if self.preparation is None or self.preparation.dataset is None:
@@ -428,7 +815,7 @@ class AnalysisPage(QWidget):
             filters=tuple(filters),
         )
 
-    def run_analysis(self):
+    def run_analysis(self, request=None):
         """Ejecuta análisis + auditoría; resultados fallidos nunca quedan visibles como verificados."""
         self.last_result = None
         self.analysis_completed.emit(None)
@@ -439,7 +826,9 @@ class AnalysisPage(QWidget):
         self.coverage_label.setText("Cobertura: ejecución pendiente")
         self.warnings_label.clear()
         try:
-            request = self._build_request()
+            request = self._build_request() if request is None else request
+            if not isinstance(request, AnalysisRequest):
+                raise ValueError("La solicitud de análisis no cumple el contrato.")
         except ValueError as exc:
             self.status_label.setText(str(exc))
             return None
@@ -490,10 +879,9 @@ class AnalysisPage(QWidget):
 
     def _render_result(self, workflow_result, request):
         analysis = workflow_result.analysis_result
-        group_id = self.group_combo.currentData()
+        dimension_ids = request.group_by
         headers = []
-        if group_id:
-            headers.append(self._mappings[group_id].semantic_name)
+        headers.extend(self._mappings[column_id].semantic_name for column_id in dimension_ids)
         headers.extend(metric.label for metric in request.metrics)
         headers.append("Filas fuente")
         self.result_table.setColumnCount(len(headers))
@@ -503,15 +891,15 @@ class AnalysisPage(QWidget):
         for row_index, record in enumerate(analysis.records):
             dimensions = dict(record.dimensions)
             column_index = 0
-            if group_id:
+            for dimension_index, dimension_id in enumerate(dimension_ids):
+                if record.is_grand_total:
+                    value = "Total general" if dimension_index == 0 else ""
+                else:
+                    value = str(dimensions.get(dimension_id, ""))
                 self.result_table.setItem(
                     row_index,
                     column_index,
-                    QTableWidgetItem(
-                        "Total general"
-                        if record.is_grand_total
-                        else str(dimensions.get(group_id, ""))
-                    ),
+                    QTableWidgetItem(value),
                 )
                 column_index += 1
             for metric in record.metrics:
