@@ -40,6 +40,8 @@ class ProductBrandingSeparationTests(unittest.TestCase):
 
         self.assertIn("QGroupBox", stylesheet)
         self.assertIn("QTableWidget", stylesheet)
+        self.assertIn("QPlainTextEdit", stylesheet)
+        self.assertIn("QSpinBox", stylesheet)
         self.assertIn("QHeaderView::section", stylesheet)
         self.assertIn("QScrollBar:vertical", stylesheet)
         self.assertIn("QPushButton:focus", stylesheet)
