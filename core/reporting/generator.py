@@ -260,6 +260,7 @@ class ReportGenerator:
                     "metric_operation": (
                         item.metric_operation.value if item.metric_operation else None
                     ),
+                    "currency": item.currency,
                     "value": str(item.value) if item.value is not None else None,
                     "dimensions": [
                         [column_id, repr(value)] for column_id, value in item.dimensions
@@ -388,7 +389,10 @@ class ReportGenerator:
                 cell.border = border
                 cell.alignment = Alignment(vertical="top", wrap_text=True)
                 if column == 4 and value is not None:
-                    cell.number_format = "#,##0.00" if hasattr(value, "as_tuple") else "#,##0"
+                    if fact.currency:
+                        cell.number_format = f'"{fact.currency}" #,##0.00'
+                    else:
+                        cell.number_format = "#,##0.00" if hasattr(value, "as_tuple") else "#,##0"
             if fact.is_grand_total:
                 for column in range(1, len(headers) + 1):
                     sheet.cell(row_number, column).fill = PatternFill("solid", fgColor=secondary)
@@ -510,7 +514,7 @@ class ReportGenerator:
                 "Total general" if fact.is_grand_total else "Hecho",
                 Paragraph(escape(fact.title), body_style),
                 Paragraph(escape(self._dimensions_text(fact)), body_style),
-                self._display_value(fact.value),
+                self._display_value(fact.value, fact.currency),
                 fact.metric_operation.value if fact.metric_operation else "",
                 str(fact.non_null_count),
                 str(fact.null_count),
@@ -702,12 +706,13 @@ class ReportGenerator:
         return " | ".join(f"{column_id}: {value}" for column_id, value in insight.dimensions)
 
     @staticmethod
-    def _display_value(value) -> str:
+    def _display_value(value, currency: str | None = None) -> str:
         if value is None:
             return "Sin dato"
         if isinstance(value, float):
             raise ReportGenerationError("Los valores float no se admiten en informes financieros.")
-        return str(value)
+        prefix = f"{currency} " if currency else ""
+        return f"{prefix}{value}"
 
     @staticmethod
     def _font(size: int):
