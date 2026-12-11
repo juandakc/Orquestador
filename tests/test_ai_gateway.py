@@ -312,8 +312,8 @@ class AIGatewayTests(unittest.TestCase):
                 gateway.complete(request())
 
         self.assertNotIn(marker, str(raised.exception))
-        self.assertNotIn(marker, "\\n".join(captured.output))
-        self.assertIn("RuntimeError", "\\n".join(captured.output))
+        self.assertNotIn(marker, "\n".join(captured.output))
+        self.assertIn("RuntimeError", "\n".join(captured.output))
 
     def test_unexpected_authorizer_exception_fails_closed_without_details(self):
         marker = "PRIVATE_AUTHORIZATION_DETAIL"
@@ -334,7 +334,7 @@ class AIGatewayTests(unittest.TestCase):
                 gateway.complete(request())
 
         self.assertNotIn(marker, str(raised.exception))
-        self.assertNotIn(marker, "\\n".join(captured.output))
+        self.assertNotIn(marker, "\n".join(captured.output))
         self.assertEqual(provider.calls, [])
 
     def test_unexpected_structured_parser_exception_is_normalized(self):
