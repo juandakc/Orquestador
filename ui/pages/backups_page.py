@@ -203,6 +203,12 @@ class BackupsPage(QWidget):
         model_controls_layout.setContentsMargins(0, 0, 0, 0)
         model_controls_layout.addWidget(self.ai_model_combo, 1)
         self.detect_models_button = QPushButton("Detectar modelos")
+        self.detect_models_button.setAccessibleName(
+            "Detectar modelos locales de Ollama"
+        )
+        self.detect_models_button.setToolTip(
+            "Consulta el servicio local de Ollama. No envía datos de archivos."
+        )
         self.detect_models_button.setEnabled(self._can_discover_models())
         model_controls_layout.addWidget(self.detect_models_button)
         config_form.addRow("Modelo local de IA", model_controls)
@@ -210,6 +216,9 @@ class BackupsPage(QWidget):
             "Catálogo local sin consultar. Puedes escribir un identificador válido."
         )
         self.model_discovery_status.setWordWrap(True)
+        self.model_discovery_status.setAccessibleName(
+            "Estado de detección de modelos locales"
+        )
         config_form.addRow("", self.model_discovery_status)
         ai_model_help = QLabel(
             "Se usa solo para propuestas de análisis. Una configuración de IA externa no autoriza transferencias."
