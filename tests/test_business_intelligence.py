@@ -81,6 +81,7 @@ class BusinessIntelligenceEngineTests(unittest.TestCase):
         )
 
         self.assertEqual(north_total.value, Decimal("1050.50"))
+        self.assertEqual(north_total.currency, "COP")
         self.assertEqual(north_total.source_row_numbers, (2, 4))
         self.assertEqual(north_total.null_count, 0)
         self.assertEqual(north_total.non_null_count, 2)
