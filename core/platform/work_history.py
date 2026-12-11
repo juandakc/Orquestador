@@ -104,9 +104,9 @@ class WorkHistoryService:
         try:
             source_path = self.source_files.path_for(source_file)
             actual_sha256 = self._hash_file(source_path)
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             raise HistoryValidationError(
-                "La copia administrada del archivo fuente no está disponible."
+                "La copia administrada del archivo fuente no está disponible o no es segura."
             ) from exc
         if actual_sha256 != source_file.sha256:
             raise HistoryValidationError(
@@ -212,7 +212,11 @@ class WorkHistoryService:
         if artifact.source_sha256 != run.source_sha256:
             raise HistoryValidationError("El informe pertenece a una fuente diferente de la ejecución.")
         path, relative_path = self._resolve_new_artifact_path(artifact.path)
-        if self._hash_file(path) != artifact.sha256:
+        try:
+            actual_artifact_hash = self._hash_file(path)
+        except OSError as exc:
+            raise HistoryValidationError("No se pudo leer el archivo final.") from exc
+        if actual_artifact_hash != artifact.sha256:
             raise HistoryValidationError("El SHA-256 del informe no coincide con el archivo final.")
 
         created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -351,6 +355,8 @@ class WorkHistoryService:
     def _resolve_stored_artifact_path(self, relative_path: str) -> tuple[Path, str]:
         if not isinstance(relative_path, str) or not relative_path:
             raise ValueError("La ruta relativa del informe está vacía.")
+        if self.paths.root.is_symlink():
+            raise ValueError("La raíz administrada no puede ser un enlace simbólico.")
         root = self.paths.root.resolve()
         reports_root = self.paths.reports_dir.resolve()
         candidate = root / relative_path
@@ -507,7 +513,18 @@ class WorkHistoryService:
 
     @staticmethod
     def _json(payload: object) -> str:
-        return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        try:
+            return json.dumps(
+                payload,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+        except (TypeError, ValueError) as exc:
+            raise HistoryValidationError(
+                "El snapshot contiene valores que no se pueden representar en JSON estricto."
+            ) from exc
 
     @staticmethod
     def _analysis_from_row(row) -> AnalysisRun:
