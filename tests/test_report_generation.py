@@ -68,6 +68,7 @@ class ReportGenerationTests(unittest.TestCase):
                     title="Total facturado",
                     metric_name="total_invoiced",
                     metric_operation=MetricOperation.SUM,
+                    currency="COP",
                     value=Decimal("1250.50"),
                     source_row_numbers=(2, 3),
                     non_null_count=2,
@@ -148,6 +149,7 @@ class ReportGenerationTests(unittest.TestCase):
         sheet = workbook["INFORME"]
         self.assertIn("BORRADOR", sheet["A4"].value)
         self.assertEqual(len(sheet._images), 1)
+        self.assertEqual(sheet["D14"].number_format, '"COP" #,##0.00')
 
     def test_finalize_requires_explicit_approval(self):
         preview = self.generator.preview(
