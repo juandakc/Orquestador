@@ -5,7 +5,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QScrollArea
 
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
@@ -38,6 +38,14 @@ class PreparationDialogTests(unittest.TestCase):
             self.source_file,
         )
         self.addCleanup(self.dialog.close)
+
+    def test_preparation_content_is_scrollable_on_compact_displays(self):
+        scroll = self.dialog.findChild(QScrollArea, "preparationScroll")
+
+        self.assertIsNotNone(scroll)
+        self.assertTrue(scroll.widgetResizable())
+        self.assertEqual(self.dialog.minimumWidth(), 760)
+        self.assertEqual(self.dialog.minimumHeight(), 560)
 
     def test_mapping_table_uses_the_shared_readable_table_behavior(self):
         table = self.dialog.mapping_table
