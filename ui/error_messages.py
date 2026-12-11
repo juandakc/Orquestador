@@ -2,7 +2,7 @@
 
 
 def safe_error_message(error: Exception, fallback: str) -> str:
-    """Evita mostrar rutas locales incluidas en errores del sistema operativo."""
-    if isinstance(error, OSError):
-        return fallback
-    return str(error)
+    """Conserva errores de validación y normaliza errores operativos o internos."""
+    if isinstance(error, ValueError):
+        return str(error)
+    return fallback
