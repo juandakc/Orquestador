@@ -164,7 +164,14 @@ class OllamaProvider:
                 parse_constant=_rechazar_valor_no_finito,
             )
             models = response["models"]
-        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, ValueError, RecursionError):
+        except (
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+            KeyError,
+            TypeError,
+            ValueError,
+            RecursionError,
+        ):
             raise AIProviderResponseError("Ollama devolvió un catálogo inválido.") from None
 
         if not isinstance(models, list) or len(models) > _MAX_MODEL_CATALOG_ENTRIES:
@@ -176,7 +183,9 @@ class OllamaProvider:
                 raise AIProviderResponseError("El catálogo contiene una entrada inválida.")
             name = model.get("name")
             if not isinstance(name, str) or not _MODEL_PATTERN.fullmatch(name):
-                raise AIProviderResponseError("El catálogo contiene un identificador de modelo inválido.")
+                raise AIProviderResponseError(
+                "El catálogo contiene un identificador de modelo inválido."
+            )
             if name not in names:
                 names.append(name)
         return tuple(names)
