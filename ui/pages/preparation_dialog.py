@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from core.ingestion.preparation import PreparationStatus
 from core.ingestion.semantic_mapping import ColumnMapping
 from ui.table_style import configure_data_table
+from ui.error_messages import safe_error_message
 
 
 SEMANTIC_TYPES = (
@@ -144,7 +145,13 @@ class PreparationDialog(QDialog):
                 source_display_name=self.source_file.original_name,
             )
         except (OSError, ValueError) as exc:
-            self.status_label.setText(f"No se pudo inspeccionar el archivo: {exc}")
+            self.status_label.setText(
+                "No se pudo inspeccionar el archivo: "
+                + safe_error_message(
+                    exc,
+                    "Verifica que el archivo siga disponible y tengas permisos de lectura.",
+                )
+            )
             return None
 
         self.sheet_combo.blockSignals(True)
@@ -219,7 +226,13 @@ class PreparationDialog(QDialog):
                 source_display_name=self.source_file.original_name,
             )
         except (OSError, ValueError) as exc:
-            self.status_label.setText(f"No se pudo construir el dataset: {exc}")
+            self.status_label.setText(
+                "No se pudo construir el dataset: "
+                + safe_error_message(
+                    exc,
+                    "Verifica la disponibilidad del archivo y vuelve a intentarlo.",
+                )
+            )
             return None
 
         if self.preparation_result.dataset is None:
@@ -349,7 +362,13 @@ class PreparationDialog(QDialog):
                 source_display_name=self.source_file.original_name,
             )
         except (OSError, ValueError) as exc:
-            self.status_label.setText(f"No se pudieron validar los mappings: {exc}")
+            self.status_label.setText(
+                "No se pudieron validar los mappings: "
+                + safe_error_message(
+                    exc,
+                    "Revisa las asignaciones de columnas e inténtalo nuevamente.",
+                )
+            )
             return None
 
         validation = self.preparation_result.mapping_validation
