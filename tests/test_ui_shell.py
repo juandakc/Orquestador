@@ -74,8 +74,8 @@ class DesktopShellTests(unittest.TestCase):
         QApplication.processEvents()
 
         self.assertTrue(self.window.context_panel.isHidden())
-        self.assertEqual(self.window.sidebar.width(), 238)
-        self.assertFalse(self.window.project_summary.isHidden())
+        self.assertTrue(self.window.sidebar.isHidden())
+        self.assertTrue(self.window.project_summary.isHidden())
         self.assertIs(
             self.window.workspace_scroll.widget(),
             self.window.page_stack,
@@ -85,12 +85,12 @@ class DesktopShellTests(unittest.TestCase):
         QApplication.processEvents()
 
         self.assertTrue(self.window.context_panel.isHidden())
-        self.assertEqual(self.window.sidebar.width(), 76)
+        self.assertTrue(self.window.sidebar.isHidden())
         compact_home = self.window.navigation_buttons["home"]
-        self.assertEqual(compact_home.text(), "")
+        self.assertEqual(compact_home.text(), "Inicio")
         self.assertFalse(compact_home.icon().isNull())
         self.assertEqual(compact_home.accessibleName(), "Inicio")
-        self.assertEqual(self.window.product_identity.text(), "O")
+        self.assertEqual(self.window.product_identity.text(), "ORQUESTADOR")
         self.assertEqual(self.window.product_identity.toolTip(), "Orquestador")
         self.assertTrue(self.window.sidebar_footer.isHidden())
         self.assertTrue(self.window.project_summary.isHidden())
@@ -116,7 +116,7 @@ class DesktopShellTests(unittest.TestCase):
 
         self.window.resize(1240, 760)
         QApplication.processEvents()
-        self.assertFalse(self.window.context_panel.isHidden())
+        self.assertTrue(self.window.context_panel.isHidden())
 
         self.window.resize(800, 500)
         QApplication.processEvents()
@@ -622,3 +622,69 @@ class DesktopShellTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuidedWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.paths = AppPaths(Path(self.temp_dir.name) / "orquestador")
+        self.context = ApplicationContext.initialize(self.paths)
+        self.window = MainWindow(self.context)
+        self.addCleanup(self.window.close)
+        self.window.show()
+        QApplication.processEvents()
+
+    def test_primary_experience_is_one_guided_window_without_module_sidebar(self):
+        self.assertEqual(self.window.current_page, "projects")
+        self.assertTrue(self.window.sidebar.isHidden())
+        self.assertTrue(self.window.context_panel.isHidden())
+        self.assertTrue(self.window.project_summary.isHidden())
+        self.assertTrue(self.window.workflow_footer.isVisible())
+        self.assertEqual(self.window.workflow_progress.maximum(), 4)
+        self.assertEqual(self.window.workflow_progress.value(), 1)
+        self.assertEqual(self.window.page_title.text(), "Comenzar")
+        self.assertTrue(self.window.pages["projects"].create_button.isHidden())
+        self.assertTrue(self.window.pages["data"].prepare_button.isHidden())
+
+    def test_more_menu_contains_only_secondary_destinations(self):
+        actions = [
+            action.text() for action in self.window.more_menu.actions()
+            if not action.isSeparator()
+        ]
+        self.assertEqual(
+            actions,
+            ["Historial", "Configuración", "Volver al trabajo"],
+        )
+
+    def test_continue_creates_the_analysis_container_and_advances(self):
+        page = self.window.pages["projects"]
+        page.name_input.setText("Cierre financiero mensual")
+        self.window._update_workflow_controls()
+        self.assertTrue(self.window.continue_button.isEnabled())
+        self.window._continue_workflow()
+        self.assertEqual(self.window.current_page, "data")
+        self.assertEqual(self.window.current_project.name, "Cierre financiero mensual")
+
+    def test_back_returns_to_previous_stage_without_losing_project(self):
+        project = self.context.projects.create_project("Cartera mensual")
+        self.window._on_project_selected(project)
+        self.window.navigate("data")
+        self.window._go_back()
+        self.assertEqual(self.window.current_page, "projects")
+        self.assertEqual(self.window.current_project.id, project.id)
+
+    def test_data_stage_requires_a_source_before_enabling_continue(self):
+        project = self.context.projects.create_project("Cartera mensual")
+        self.window._on_project_selected(project)
+        self.window.navigate("data")
+        self.assertFalse(self.window.continue_button.isEnabled())
+        source_path = Path(self.temp_dir.name) / "cartera.csv"
+        source_path.write_text("Estado,Importe\\nPagadas,100\\n", encoding="utf-8")
+        self.window.pages["data"].import_source_file(source_path)
+        self.assertTrue(self.window.continue_button.isEnabled())
+        self.assertEqual(self.window.continue_button.text(), "Revisar información")
