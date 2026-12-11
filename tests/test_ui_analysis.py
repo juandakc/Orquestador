@@ -12,6 +12,7 @@ from core.ingestion.preparation import DatasetPreparationService
 from core.ingestion.semantic_mapping import ColumnMapping
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
+from ui.main_window import MainWindow
 from ui.pages.analysis_page import AnalysisPage
 
 
@@ -42,6 +43,15 @@ class AnalysisPageTests(unittest.TestCase):
         )
         self.page = AnalysisPage(self.context.analysis_workflow)
         self.addCleanup(self.page.close)
+
+    def test_desktop_passes_confirmed_preparation_from_data_to_analysis(self):
+        window = MainWindow(self.context)
+        self.addCleanup(window.close)
+
+        window.pages["data"].preparation_completed.emit(self.preparation)
+
+        self.assertIs(window.pages["analysis"].preparation, self.preparation)
+        self.assertIn("mappings confirmados", window.context_status.text())
 
     def test_analysis_is_blocked_until_a_prepared_dataset_is_supplied(self):
         self.page.run_analysis()
