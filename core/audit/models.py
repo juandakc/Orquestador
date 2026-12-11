@@ -23,6 +23,8 @@ class AuditFinding:
     severity: FindingSeverity
     message: str
     affected_row_numbers: tuple[int, ...] = ()
+    column_id: str | None = None
+    evidence: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
