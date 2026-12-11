@@ -65,6 +65,11 @@ Los accesos de navegación conservan etiquetas e iconos en el modo amplio. En mo
 
 Las tablas de análisis, BI, historial, respaldos y preparación comparten un comportamiento de lectura: filas alternadas, sin cuadrícula decorativa, encabezado vertical oculto y desplazamiento suave en ambos ejes. En ventanas estrechas, las columnas pueden desplazarse horizontalmente en lugar de comprimir el texto hasta volverlo ilegible.
 
+## Mensajes y privacidad de la interfaz
+
+La interfaz no muestra rutas absolutas ni detalles de excepciones operativas o internas. Los errores de validación conservan instrucciones útiles; los errores del sistema de archivos, persistencia y fallos inesperados se convierten en mensajes seguros y accionables. Los registros locales pueden conservar el tipo de error sin incluir el contenido de la excepción. Las pantallas de informes muestran el nombre del archivo, no su ruta administrada completa.
+
+
 
 ## Uso de las skills del repositorio
 
