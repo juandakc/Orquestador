@@ -620,7 +620,7 @@ class ReportGenerator:
             f"Filtros: {self._filters_text(result)}",
         )
         for line in metadata:
-            draw.text((65, meta_y), line, fill=style.text_color, font=body_font)
+            draw.text((65, meta_y), line, fill=f"#{style.text_color}", font=body_font)
             meta_y += 38
 
         table_top = meta_y + 18
@@ -663,13 +663,13 @@ class ReportGenerator:
                 draw.text(
                     (x_positions[index] + 8, current_y + 16),
                     self._truncate(str(value), 28 if index in {1, 2, 7} else 16),
-                    fill=style.text_color,
+                    fill=f"#{style.text_color}",
                     font=small_font,
                 )
             current_y += row_height
 
         if not facts:
-            draw.text((75, current_y + 12), "No hay indicadores calculados.", fill=style.text_color, font=body_font)
+            draw.text((75, current_y + 12), "No hay indicadores calculados.", fill=f"#{style.text_color}", font=body_font)
             current_y += row_height
 
         if limitations:
@@ -679,12 +679,12 @@ class ReportGenerator:
             for item in limitations:
                 lines = self._wrap_text(item.message or item.title, 115)
                 for line in lines:
-                    draw.text((75, current_y), line, fill=style.text_color, font=small_font)
+                    draw.text((75, current_y), line, fill=f"#{style.text_color}", font=small_font)
                     current_y += 28
                 current_y += 10
 
         footer = f"{profile.company_name} | Orquestador | {datetime.now(timezone.utc):%Y-%m-%d}"
-        draw.text((65, height - 45), footer, fill=style.muted_color, font=small_font)
+        draw.text((65, height - 45), footer, fill=f"#{style.muted_color}", font=small_font)
         if report_format is ReportFormat.JPG:
             image.save(path, format="JPEG", quality=94, optimize=True)
         else:
