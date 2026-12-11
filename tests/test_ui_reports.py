@@ -18,6 +18,8 @@ from core.ingestion.preparation import DatasetPreparationService
 from core.ingestion.semantic_mapping import ColumnMapping
 from core.reporting.generator import ReportGenerator
 from core.reporting.models import ReportFormat
+from core.platform.application import ApplicationContext
+from core.platform.paths import AppPaths
 from ui.main_window import MainWindow
 from ui.pages.reports_page import ReportsPage
 
@@ -31,6 +33,7 @@ class ReportsPageTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
         self.root = Path(self.temp_dir.name)
+        self.context = ApplicationContext.initialize(AppPaths(self.root / "app"))
         assets = self.root / "assets"
         assets.mkdir()
         logo = assets / "marina_vital_logo.png"
