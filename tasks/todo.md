@@ -49,5 +49,6 @@ La UI de historial no forma parte de este primer slice de persistencia.
 - [x] Auditar PR #28, #29 y #30, sus ramas apiladas y los checks remotos.
 - [x] Añadir pruebas TDD para parsing profundo/configuración, JSON estructurado y respuestas del runtime de agentes.
 - [x] Normalizar errores de parsing JSON y rechazar claves duplicadas y valores no finitos.
+- [x] Corregir el informe local de pruebas: 257 aprobadas, 4 omitidas y 1 fallida por `WinError 1314`; los 3 checks de CI de PR #31 aprobaron el SHA `e994d8d070e40b8694736315d07ec5a5f23cc095`.
 - [ ] Migrar el runtime activo de agentes al `AIGateway`.
 - [ ] Integrar autorización externa humana y cancelable en una fase posterior.
