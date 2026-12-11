@@ -40,4 +40,6 @@ La UI de historial no forma parte de este primer slice de persistencia.
 - [x] Requerir autorización externa por operación y validar respuestas estructuradas.
 - [x] Integrar el Gateway en `ApplicationContext` sin acoplar analytics.
 - [x] Probar límites, errores, timeout, cancelación y ausencia de datos sensibles en logs.
-- [ ] Ejecutar suite completa, revisión final, publicar rama y verificar CI para el SHA final.
+- [x] Publicar rama y PR borrador #28; GitHub Actions aprobó el SHA `efd0f25d734011d1ee49aec219a833ea0292c63b`.
+- [x] Completar revisión final de seguridad; ninguna vulnerabilidad encontrada.
+- [x] Ejecutar suite local completa; 1 prueba de symlink no pudo ejecutarse por `WinError 1314` y 4 pruebas se omitieron por permisos del entorno.
