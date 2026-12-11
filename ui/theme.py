@@ -86,6 +86,88 @@ def build_stylesheet() -> str:
         border: 1px solid {colors["border"]};
         border-radius: 12px;
     }}
+    QPushButton {{
+        background: {colors["surface"]};
+        color: {colors["text"]};
+        border: 1px solid {colors["border"]};
+        border-radius: 8px;
+        padding: 9px 14px;
+    }}
+    QPushButton:hover {{
+        background: {colors["navigation_hover"]};
+    }}
+    QPushButton:focus {{
+        border: 2px solid #93C5FD;
+    }}
+    QPushButton:disabled {{
+        color: #9CA3AF;
+        background: #F3F4F6;
+    }}
+    QGroupBox {{
+        background: {colors["surface"]};
+        border: 1px solid {colors["border"]};
+        border-radius: 12px;
+        margin-top: 14px;
+        padding: 16px 12px 12px 12px;
+        font-weight: 600;
+    }}
+    QGroupBox::title {{
+        subcontrol-origin: margin;
+        subcontrol-position: top left;
+        left: 12px;
+        padding: 0 6px;
+        color: {colors["text"]};
+    }}
+    QTableWidget, QTableView {{
+        background: {colors["surface"]};
+        alternate-background-color: #F8FAFC;
+        color: {colors["text"]};
+        border: 1px solid {colors["border"]};
+        border-radius: 8px;
+        gridline-color: {colors["border"]};
+        selection-background-color: {colors["accent_soft"]};
+        selection-color: {colors["text"]};
+    }}
+    QHeaderView::section {{
+        background: #F8FAFC;
+        color: {colors["muted"]};
+        border: none;
+        border-bottom: 1px solid {colors["border"]};
+        padding: 9px 10px;
+        font-weight: 600;
+    }}
+    QCheckBox {{
+        spacing: 8px;
+        color: {colors["text"]};
+    }}
+    QCheckBox::indicator {{
+        width: 16px;
+        height: 16px;
+    }}
+    QScrollBar:vertical {{
+        background: transparent;
+        width: 9px;
+        margin: 2px;
+    }}
+    QScrollBar::handle:vertical {{
+        background: #CBD5E1;
+        border-radius: 4px;
+        min-height: 28px;
+    }}
+    QScrollBar:horizontal {{
+        background: transparent;
+        height: 9px;
+        margin: 2px;
+    }}
+    QScrollBar::handle:horizontal {{
+        background: #CBD5E1;
+        border-radius: 4px;
+        min-width: 28px;
+    }}
+    QScrollBar::add-line, QScrollBar::sub-line {{
+        width: 0;
+        height: 0;
+    }}
     QPushButton#primaryButton {{
         background: {colors["accent"]};
         color: #FFFFFF;
