@@ -526,6 +526,35 @@ class AuditEngine:
                 tuple(sorted(missing | unknown)),
             ))
 
+        source_rows_by_number = {
+            row.source_row_number: row for row in dataset.rows
+        }
+        column_indexes = {
+            column.id: index for index, column in enumerate(dataset.columns)
+        }
+        for record in actual_groups.values():
+            mismatched_rows = []
+            for column_id, expected_value in record.dimensions:
+                column_index = column_indexes[column_id]
+                for row_number in record.source_row_numbers:
+                    source_row = source_rows_by_number.get(row_number)
+                    if source_row is None:
+                        continue
+                    actual_value = (
+                        source_row.values[column_index]
+                        if column_index < len(source_row.values)
+                        else None
+                    )
+                    if cls._dimension_identity(actual_value) != cls._dimension_identity(expected_value):
+                        mismatched_rows.append(row_number)
+            if mismatched_rows:
+                findings.append(AuditFinding(
+                    "GROUP_DIMENSION_MISMATCH",
+                    FindingSeverity.BLOCKING,
+                    "Las dimensiones declaradas para un grupo no coinciden con sus filas fuente.",
+                    tuple(sorted(set(mismatched_rows))),
+                ))
+
         for key in expected_keys & actual_keys:
             dimensions, row_indexes = expected_groups[key]
             record = actual_groups[key]
