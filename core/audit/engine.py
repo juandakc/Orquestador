@@ -174,6 +174,7 @@ class AuditEngine:
                 record,
                 row_indexes,
                 column_indexes,
+                mapping_by_id,
                 findings,
                 scope=f"grupo {dimensions!r}",
             )
@@ -187,6 +188,7 @@ class AuditEngine:
                 total,
                 list(included_row_indexes),
                 column_indexes,
+                mapping_by_id,
                 findings,
                 scope="total general",
             )

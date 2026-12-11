@@ -365,6 +365,26 @@ class IndependentAuditEngineTests(unittest.TestCase):
         self.assertEqual(analysis.excluded_row_count, 2)
         self.assertEqual(analysis.records[0].source_row_numbers, (2, 4))
 
+    def test_audit_rejects_metric_currency_that_differs_from_confirmed_mapping(self):
+        record = self.analysis.records[0]
+        metric = replace(record.metrics[0], currency="USD")
+        tampered_record = replace(
+            record,
+            metrics=(metric, *record.metrics[1:]),
+        )
+        tampered = replace(
+            self.analysis,
+            records=(tampered_record, *self.analysis.records[1:]),
+        )
+
+        report = self.auditor.audit(self.dataset, self.mappings, self.request, tampered)
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(
+            finding.code == "METRIC_CURRENCY_MISMATCH"
+            for finding in report.findings
+        ))
+
     def test_audit_fails_when_filtered_out_row_is_included_in_lineage(self):
         request = replace(
             self.request,

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 
-from core.audit.models import AuditStatus
+from core.audit.models import AuditReport, AuditStatus
 from core.analytics.models import FilterCondition, MetricOperation
 
 
@@ -23,6 +23,7 @@ class BusinessInsight:
     title: str
     metric_name: str | None = None
     metric_operation: MetricOperation | None = None
+    currency: str | None = None
     value: Decimal | int | None = None
     dimensions: tuple[tuple[str, object], ...] = ()
     source_row_numbers: tuple[int, ...] = ()
@@ -37,6 +38,7 @@ class BusinessInsight:
 class BusinessIntelligenceResult:
     source_sha256: str
     audit_status: AuditStatus
+    audit_report: AuditReport
     total_row_count: int
     included_row_count: int
     excluded_row_count: int
@@ -56,7 +58,15 @@ class BusinessIntelligenceResult:
 
     @property
     def reportable(self) -> bool:
-        return self.audit_status in {
-            AuditStatus.PASSED,
-            AuditStatus.PASSED_WITH_WARNINGS,
-        }
+        return (
+            self.audit_status in {
+                AuditStatus.PASSED,
+                AuditStatus.PASSED_WITH_WARNINGS,
+            }
+            and isinstance(self.audit_report, AuditReport)
+            and self.audit_report.verified
+            and self.audit_report.status is self.audit_status
+            and self.audit_report.source_sha256 == self.source_sha256
+            and self.audit_report.checked_row_count == self.total_row_count
+            and self.included_row_count + self.excluded_row_count == self.total_row_count
+        )
