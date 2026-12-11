@@ -130,7 +130,16 @@ class DatasetPreparationService:
             expected_sha256=expected_sha256,
         )
         if source_display_name is not None:
-            workbook = replace(workbook, source_name=source_display_name)
+            source_sheets = workbook.sheets
+            if workbook.source_format.casefold() in {"csv", "txt"} and len(source_sheets) == 1:
+                source_sheets = (
+                    replace(source_sheets[0], name=Path(source_display_name).stem),
+                )
+            workbook = replace(
+                workbook,
+                source_name=source_display_name,
+                sheets=source_sheets,
+            )
         sheet_results = tuple(
             SheetPreparation(
                 name=sheet.name,
