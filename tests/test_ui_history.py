@@ -136,6 +136,36 @@ class HistoryPageTests(unittest.TestCase):
         stored = self.context.work_history.list_report_artifacts(self.project.id)
         self.assertIn(second_artifact.artifact_id, {item.id for item in stored})
 
+    def test_history_storage_errors_do_not_expose_local_paths(self):
+        self.page.set_project(self.project)
+        marker = "PRIVATE_PATH_C_Users_analyst_history_sqlite3"
+
+        with patch.object(
+            self.context.work_history,
+            "list_analysis_runs",
+            side_effect=OSError(f"cannot read {marker}"),
+        ):
+            self.page.refresh()
+
+        self.assertNotIn(marker, self.page.status_label.text())
+        self.assertIn("almacenamiento local", self.page.status_label.text())
+
+    def test_report_verification_errors_do_not_expose_local_paths(self):
+        self.page.set_project(self.project)
+        self.page.report_table.selectRow(0)
+        marker = "PRIVATE_PATH_C_Users_analyst_report_pdf"
+
+        with patch.object(
+            self.context.work_history,
+            "verify_report_path",
+            side_effect=OSError(f"cannot access {marker}"),
+        ):
+            result = self.page.open_selected_report()
+
+        self.assertFalse(result)
+        self.assertNotIn(marker, self.page.status_label.text())
+        self.assertIn("almacenamiento local", self.page.status_label.text())
+
     def test_history_page_has_a_clear_empty_state_without_a_project(self):
         empty = HistoryPage(self.context.work_history)
         self.addCleanup(empty.close)
