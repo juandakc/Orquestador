@@ -49,10 +49,9 @@ class AuditFilterEvaluator:
                         (row.source_row_number, str(exc))
                     )
                     accepted = False
-                    break
+                    continue
                 if not matches:
                     accepted = False
-                    break
             if accepted:
                 included.append(row_index)
 
