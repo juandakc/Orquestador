@@ -139,6 +139,7 @@ class BackupService:
                     compresslevel=6,
                     allowZip64=True,
                 ) as archive:
+                    archive_created = True
                     directories = sorted(
                         (path for path in data_root.rglob("*") if path.is_dir()),
                         key=lambda path: path.as_posix(),
@@ -148,7 +149,6 @@ class BackupService:
                             directory,
                             (Path("data") / directory.relative_to(data_root)).as_posix() + "/",
                         )
-                    archive_created = True
                     for entry in files:
                         relative = entry["path"].removeprefix("data/")
                         archive.write(data_root / relative, entry["path"])
