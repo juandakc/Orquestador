@@ -29,10 +29,14 @@ class AnalysisWorkflowResult:
 
     @property
     def reportable(self) -> bool:
-        return self.status in {
-            WorkflowStatus.COMPLETED,
-            WorkflowStatus.COMPLETED_WITH_WARNINGS,
-        }
+        return (
+            self.status in {
+                WorkflowStatus.COMPLETED,
+                WorkflowStatus.COMPLETED_WITH_WARNINGS,
+            }
+            and self.audit_report is not None
+            and self.audit_report.verified
+        )
 
 
 class AnalysisWorkflow:
