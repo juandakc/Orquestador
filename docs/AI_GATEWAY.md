@@ -98,7 +98,8 @@ as clarification questions, which prevent approval. The model cannot enable a
 blocked capability, execute code, or access files, the database, or the
 operating system.
 
-The local model name is selected in Settings through `RuntimeConfig.ai_model`;
-there is no automatic model discovery. Ollama requests use the existing bounded
-local transport. Cancellation is cooperative and cannot interrupt an HTTP
-request already blocked in the current Ollama transport.
+The local model name is selected in Settings through `RuntimeConfig.ai_model`.
+Settings validates its identifier format and can asynchronously discover
+installed local models through the bounded catalog endpoint. Ollama generation
+requests use the existing bounded local transport. Cancellation is cooperative
+and cannot interrupt an HTTP request already blocked in the current transport.
