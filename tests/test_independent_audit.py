@@ -85,6 +85,7 @@ class IndependentAuditEngineTests(unittest.TestCase):
             sheet_name="pagos",
             row_count=4,
             blank_row_count=0,
+            source_sha256=self.dataset.source_sha256,
             findings=(
                 DataQualityFinding(
                     code="mixed_types",
@@ -111,6 +112,55 @@ class IndependentAuditEngineTests(unittest.TestCase):
         )
         self.assertEqual(quality_finding.column_id, "column_0002")
         self.assertEqual(quality_finding.affected_row_numbers, (3,))
+
+    def test_quality_report_with_same_name_but_different_hash_fails_audit(self):
+        quality_report = DataQualityReport(
+            source_name="pagos.csv",
+            sheet_name="pagos",
+            row_count=4,
+            blank_row_count=0,
+            source_sha256="c" * 64,
+            findings=(),
+        )
+
+        report = self.auditor.audit(
+            self.dataset,
+            self.mappings,
+            self.request,
+            self.analysis,
+            quality_report=quality_report,
+        )
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "QUALITY_REPORT_SOURCE_MISMATCH" for finding in report.findings))
+
+    def test_quality_report_invalid_row_evidence_fails_audit(self):
+        quality_report = DataQualityReport(
+            source_name="pagos.csv",
+            sheet_name="pagos",
+            row_count=4,
+            blank_row_count=0,
+            source_sha256=self.dataset.source_sha256,
+            findings=(
+                DataQualityFinding(
+                    code="mixed_types",
+                    severity="warning",
+                    message="Evidencia incorrecta.",
+                    row_numbers=("tres",),
+                ),
+            ),
+        )
+
+        report = self.auditor.audit(
+            self.dataset,
+            self.mappings,
+            self.request,
+            self.analysis,
+            quality_report=quality_report,
+        )
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "QUALITY_FINDING_INVALID" for finding in report.findings))
 
     def test_unknown_quality_severity_fails_closed(self):
         quality_report = DataQualityReport(
@@ -144,6 +194,7 @@ class IndependentAuditEngineTests(unittest.TestCase):
             sheet_name="pagos",
             row_count=4,
             blank_row_count=0,
+            source_sha256="c" * 64,
             findings=(),
         )
 
