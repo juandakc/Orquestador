@@ -61,7 +61,7 @@ class ProjectsPage(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, project.id)
             tooltip = project.name
             if project.description:
-                tooltip = f"{project.name}\\n{project.description}"
+                tooltip = f"{project.name}\n{project.description}"
             item.setToolTip(tooltip)
             self.project_list.addItem(item)
 
