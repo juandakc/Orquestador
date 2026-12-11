@@ -20,6 +20,7 @@ from core.analytics.models import (
     MetricResult,
 )
 from core.ingestion.dataset import Dataset, DatasetColumn, DatasetRow
+from core.ingestion.quality import DataQualityFinding, DataQualityReport
 from core.ingestion.semantic_mapping import ColumnMapping, MappingValidator
 
 from .models import (
@@ -46,6 +47,8 @@ class AuditEngine:
         mappings: tuple[ColumnMapping, ...] | None,
         request: AnalysisRequest | None,
         analysis_result: AnalysisResult | None,
+        *,
+        quality_report: DataQualityReport | None = None,
     ) -> AuditReport:
         if dataset is None or analysis_result is None:
             return self._not_audited(
@@ -175,6 +178,8 @@ class AuditEngine:
                 FindingSeverity.WARNING,
                 warning,
             ))
+        if quality_report is not None:
+            self._incorporate_quality_report(dataset, quality_report, findings)
 
         return self._report(
             dataset,
@@ -257,6 +262,67 @@ class AuditEngine:
             checked_metric_count=checked_metrics,
             findings=tuple(findings),
         )
+
+
+    @staticmethod
+    def _incorporate_quality_report(
+        dataset: Dataset,
+        quality_report: DataQualityReport,
+        findings: list[AuditFinding],
+    ) -> None:
+        if not isinstance(quality_report, DataQualityReport):
+            findings.append(AuditFinding(
+                "QUALITY_REPORT_INVALID",
+                FindingSeverity.BLOCKING,
+                "El informe de calidad tiene una estructura inválida.",
+            ))
+            return
+        if (
+            quality_report.source_name != dataset.source_name
+            or quality_report.sheet_name != dataset.sheet_name
+            or quality_report.row_count != dataset.row_count
+        ):
+            findings.append(AuditFinding(
+                "QUALITY_REPORT_SOURCE_MISMATCH",
+                FindingSeverity.BLOCKING,
+                "El informe de calidad no corresponde al mismo archivo, hoja y cantidad de filas auditados.",
+            ))
+            return
+        for quality_finding in quality_report.findings:
+            if not isinstance(quality_finding, DataQualityFinding):
+                findings.append(AuditFinding(
+                    "QUALITY_FINDING_INVALID",
+                    FindingSeverity.BLOCKING,
+                    "El informe de calidad contiene un hallazgo con estructura inválida.",
+                ))
+                continue
+            severity = {
+                "blocking": FindingSeverity.BLOCKING,
+                "error": FindingSeverity.BLOCKING,
+                "critical": FindingSeverity.BLOCKING,
+                "warning": FindingSeverity.WARNING,
+                "info": FindingSeverity.INFO,
+                "informational": FindingSeverity.INFO,
+            }.get(quality_finding.severity, FindingSeverity.BLOCKING)
+            normalized_code = re.sub(
+                r"[^A-Z0-9]+",
+                "_",
+                str(quality_finding.code).upper(),
+            ).strip("_") or "UNKNOWN"
+            row_numbers = (
+                quality_finding.row_numbers
+                if isinstance(quality_finding.row_numbers, tuple)
+                and all(type(number) is int and number > 0 for number in quality_finding.row_numbers)
+                else ()
+            )
+            findings.append(AuditFinding(
+                code=f"DATA_QUALITY_{normalized_code}",
+                severity=severity,
+                message=quality_finding.message,
+                affected_row_numbers=row_numbers,
+                column_id=quality_finding.column_id,
+                evidence=quality_finding.evidence,
+            ))
 
     @staticmethod
     def _valid_dataset_lineage(dataset: Dataset) -> bool:
