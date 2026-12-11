@@ -1,7 +1,5 @@
 """Gestión de respaldos locales mediante el servicio de plataforma."""
 
-from ui.table_style import configure_data_table
-
 import logging
 import sqlite3
 from dataclasses import replace
@@ -33,6 +31,7 @@ from core.platform.runtime_config import (
     RuntimeConfig,
     RuntimeConfigStore,
 )
+from ui.table_style import configure_data_table
 
 
 logger = logging.getLogger(__name__)
