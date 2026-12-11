@@ -57,7 +57,16 @@ class ProjectsPage(QWidget):
         form_layout.addWidget(self.description_input)
         form_layout.addWidget(self.create_button)
         layout.addWidget(form)
-        layout.addWidget(QLabel("Proyectos disponibles"))
+
+        self.projects_heading = QLabel("Proyectos disponibles")
+        self.empty_state = QLabel(
+            "Aún no hay proyectos. Crea tu primer proyecto para organizar "
+            "tus archivos, análisis e informes."
+        )
+        self.empty_state.setObjectName("muted")
+        self.empty_state.setWordWrap(True)
+        layout.addWidget(self.projects_heading)
+        layout.addWidget(self.empty_state)
         layout.addWidget(self.project_list, 1)
         layout.addWidget(self.message_label)
 
@@ -67,7 +76,13 @@ class ProjectsPage(QWidget):
 
     def refresh(self):
         self.project_list.clear()
-        for project in self.project_service.list_projects():
+        projects = self.project_service.list_projects()
+        has_projects = bool(projects)
+        self.projects_heading.setVisible(has_projects)
+        self.empty_state.setVisible(not has_projects)
+        self.project_list.setVisible(has_projects)
+
+        for project in projects:
             item = QListWidgetItem(project.name)
             item.setData(Qt.ItemDataRole.UserRole, project.id)
             tooltip = project.name
