@@ -26,10 +26,10 @@ Persistir ejecuciones de análisis y entregables finales en SQLite local, vincul
 - [x] Los artefactos no pueden registrarse fuera del directorio administrado.
 
 ### Phase 2: Integración de interfaz (siguiente PR)
-- [ ] Registrar ejecuciones desde el workspace de Análisis.
-- [ ] Registrar entregables después de la aprobación explícita.
-- [ ] Construir la pantalla Historial por proyecto.
-- [ ] Permitir abrir artefactos finales existentes sin confundir borradores con entregables.
+- [x] Registrar ejecuciones desde el workspace de Análisis.
+- [x] Registrar entregables después de la aprobación explícita.
+- [x] Construir la pantalla Historial por proyecto.
+- [x] Permitir abrir artefactos finales existentes sin confundir borradores con entregables.
 
 ## Risks and Mitigations
 | Riesgo | Impacto | Mitigación |
