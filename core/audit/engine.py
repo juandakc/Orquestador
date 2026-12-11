@@ -299,6 +299,8 @@ class AuditEngine:
                 "El conteo de filas vacías del informe de calidad no concilia con el dataset.",
             ))
             return
+        source_row_numbers = {row.source_row_number for row in dataset.rows}
+        column_ids = {column.id for column in dataset.columns}
         if not isinstance(quality_report.findings, tuple):
             findings.append(AuditFinding(
                 "QUALITY_FINDINGS_INVALID",
@@ -318,7 +320,7 @@ class AuditEngine:
                 isinstance(quality_finding.row_numbers, tuple)
                 and all(
                     type(number) is int
-                    and number in {row.source_row_number for row in dataset.rows}
+                    and number in source_row_numbers
                     for number in quality_finding.row_numbers
                 )
             )
@@ -330,7 +332,7 @@ class AuditEngine:
                 quality_finding.column_id is None
                 or (
                     isinstance(quality_finding.column_id, str)
-                    and quality_finding.column_id in {column.id for column in dataset.columns}
+                    and quality_finding.column_id in column_ids
                 )
             )
             if (
