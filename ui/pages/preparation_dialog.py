@@ -1,0 +1,347 @@
+"""Diálogo guiado para inspeccionar y preparar una fuente tabular."""
+
+import re
+
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QPushButton,
+    QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from core.ingestion.preparation import PreparationStatus
+from core.ingestion.semantic_mapping import ColumnMapping
+
+
+SEMANTIC_TYPES = (
+    "text",
+    "number",
+    "date",
+    "datetime",
+    "currency",
+    "percentage",
+    "boolean",
+    "identifier",
+    "payment_status",
+    "unknown",
+)
+ROLES = ("dimension", "measure", "identifier", "ignore")
+
+
+class PreparationDialog(QDialog):
+    """Permite confirmar hoja, encabezado y semántica sin alterar la fuente."""
+
+    def __init__(self, preparation_service, source_file_service, source_file, parent=None):
+        super().__init__(parent)
+        self.preparation_service = preparation_service
+        self.source_file_service = source_file_service
+        self.source_file = source_file
+        self.result = None
+        self._sheet_metadata = {}
+
+        self.setWindowTitle(f"Preparar datos · {source_file.original_name}")
+        self.resize(980, 720)
+
+        self.status_label = QLabel("Inspecciona el archivo para revisar sus hojas.")
+        self.status_label.setWordWrap(True)
+        self.inspect_button = QPushButton("Inspeccionar archivo")
+        self.inspect_button.setObjectName("primaryButton")
+        self.sheet_combo = QComboBox()
+        self.sheet_combo.setPlaceholderText("Selecciona una hoja")
+        self.header_row_spin = QSpinBox()
+        self.header_row_spin.setRange(0, 1)
+        self.header_row_spin.setValue(0)
+        self.header_hint_label = QLabel(
+            "La fila de encabezado debe seleccionarse explícitamente."
+        )
+        self.header_hint_label.setWordWrap(True)
+        self.build_button = QPushButton("Construir dataset")
+        self.build_button.setEnabled(False)
+        self.profile_label = QLabel("Todavía no se ha construido un dataset.")
+        self.profile_label.setWordWrap(True)
+        self.quality_list = QListWidget()
+        self.mapping_table = QTableWidget(0, 6)
+        self.mapping_table.setHorizontalHeaderLabels(
+            ("Columna fuente", "Nombre semántico", "Tipo", "Rol", "Moneda ISO", "Confirmar")
+        )
+        self.mapping_table.horizontalHeader().setStretchLastSection(True)
+        self.validate_button = QPushButton("Confirmar mappings")
+        self.validate_button.setObjectName("primaryButton")
+        self.validate_button.setEnabled(False)
+        self.close_button = QPushButton("Cerrar")
+
+        layout = QVBoxLayout(self)
+        layout.setSpacing(12)
+        layout.addWidget(QLabel("1. Inspección de la fuente"))
+        layout.addWidget(self.status_label)
+        layout.addWidget(self.inspect_button)
+
+        selection = QWidget()
+        selection_layout = QFormLayout(selection)
+        selection_layout.addRow("Hoja", self.sheet_combo)
+        selection_layout.addRow("Fila de encabezado", self.header_row_spin)
+        selection_layout.addRow("", self.header_hint_label)
+        selection_layout.addRow("", self.build_button)
+        layout.addWidget(selection)
+
+        layout.addWidget(QLabel("2. Perfil y calidad"))
+        layout.addWidget(self.profile_label)
+        layout.addWidget(self.quality_list, 1)
+        layout.addWidget(QLabel("3. Significado de las columnas"))
+        layout.addWidget(self.mapping_table, 2)
+
+        actions = QHBoxLayout()
+        actions.addWidget(self.validate_button)
+        actions.addStretch(1)
+        actions.addWidget(self.close_button)
+        layout.addLayout(actions)
+
+        self.inspect_button.clicked.connect(self.inspect_source)
+        self.sheet_combo.currentIndexChanged.connect(self._on_sheet_changed)
+        self.build_button.clicked.connect(self.build_dataset)
+        self.validate_button.clicked.connect(self.validate_mappings)
+        self.close_button.clicked.connect(self.accept)
+
+    def inspect_source(self):
+        """Lee la fuente administrada y muestra hojas/candidatos sin elegirlos."""
+        try:
+            path = self.source_file_service.path_for(self.source_file)
+            self.result = self.preparation_service.prepare(
+                path,
+                expected_sha256=self.source_file.sha256,
+                source_display_name=self.source_file.original_name,
+            )
+        except (OSError, ValueError) as exc:
+            self.status_label.setText(f"No se pudo inspeccionar el archivo: {exc}")
+            return None
+
+        self.sheet_combo.blockSignals(True)
+        self.sheet_combo.clear()
+        self._sheet_metadata.clear()
+        for sheet in self.result.sheets:
+            self._sheet_metadata[sheet.name] = sheet
+            self.sheet_combo.addItem(
+                f"{sheet.name} · {sheet.row_count} filas · {sheet.column_count} columnas",
+                sheet.name,
+            )
+        self.sheet_combo.setCurrentIndex(-1)
+        self.sheet_combo.blockSignals(False)
+        self.header_row_spin.setValue(0)
+        self.header_row_spin.setMaximum(
+            max((sheet.row_count for sheet in self.result.sheets), default=1)
+        )
+        self.build_button.setEnabled(False)
+        self.validate_button.setEnabled(False)
+        self.mapping_table.setRowCount(0)
+        self.profile_label.setText("Selecciona una hoja y una fila de encabezado.")
+        self.quality_list.clear()
+        self.status_label.setText(
+            f"Archivo inspeccionado: {self.result.source_name}. "
+            "La hoja y el encabezado requieren confirmación."
+        )
+        return self.result
+
+    def _on_sheet_changed(self, index):
+        sheet_name = self.sheet_combo.itemData(index) if index >= 0 else None
+        sheet = self._sheet_metadata.get(sheet_name)
+        self.header_row_spin.setValue(0)
+        if sheet is None:
+            self.header_hint_label.setText(
+                "La fila de encabezado debe seleccionarse explícitamente."
+            )
+            self.build_button.setEnabled(False)
+            return
+
+        detection = sheet.header_detection
+        candidates = ", ".join(
+            f"fila {candidate.row_number} (puntuación {candidate.score:.2f})"
+            for candidate in detection.candidates[:5]
+        )
+        suggestion = (
+            f"Candidatos sugeridos: {candidates}. "
+            if candidates
+            else "No se detectaron candidatos; puedes indicar una fila manualmente. "
+        )
+        self.header_hint_label.setText(suggestion + detection.reason)
+        self.build_button.setEnabled(True)
+
+    def build_dataset(self):
+        """Construye el dataset solo después de una selección explícita."""
+        sheet_name = self.sheet_combo.currentData()
+        header_row = self.header_row_spin.value()
+        if not sheet_name:
+            self.status_label.setText("Selecciona explícitamente una hoja.")
+            return None
+        if header_row < 1:
+            self.status_label.setText("Indica una fila de encabezado mayor que cero.")
+            return None
+
+        try:
+            path = self.source_file_service.path_for(self.source_file)
+            self.result = self.preparation_service.prepare(
+                path,
+                selected_sheet_name=sheet_name,
+                header_row_number=header_row,
+                expected_sha256=self.source_file.sha256,
+                source_display_name=self.source_file.original_name,
+            )
+        except (OSError, ValueError) as exc:
+            self.status_label.setText(f"No se pudo construir el dataset: {exc}")
+            return None
+
+        if self.result.dataset is None:
+            self.status_label.setText(
+                "No se construyó el dataset. Revisa la hoja y la fila seleccionadas."
+            )
+            return self.result
+
+        self.profile_label.setText(
+            f"{self.result.dataset.row_count} filas · "
+            f"{len(self.result.dataset.columns)} columnas · "
+            f"{self.result.dataset.blank_row_count} filas vacías conservadas · "
+            f"Hoja: {sheet_name} · Encabezado: {header_row}"
+        )
+        self._show_quality_findings()
+        self._build_mapping_table()
+        self.validate_button.setEnabled(True)
+        self.status_label.setText(
+            "Dataset construido. Revisa el perfil y asigna el significado de cada columna."
+        )
+        return self.result
+
+    def _show_quality_findings(self):
+        self.quality_list.clear()
+        for warning in self.result.warnings:
+            self.quality_list.addItem(f"Advertencia: {warning}")
+        report = self.result.quality_report
+        if report is not None:
+            for finding in report.findings:
+                rows = (
+                    f" · filas: {', '.join(map(str, finding.row_numbers[:10]))}"
+                    if finding.row_numbers
+                    else ""
+                )
+                self.quality_list.addItem(
+                    f"{finding.severity.upper()}: {finding.message}{rows}"
+                )
+        if self.quality_list.count() == 0:
+            self.quality_list.addItem("No se detectaron hallazgos de calidad.")
+
+    @staticmethod
+    def _suggest_semantic_name(label, column_id):
+        normalized = re.sub(r"[^a-zA-Z0-9]+", "_", str(label).strip()).strip("_").lower()
+        if not normalized or not normalized[0].isalpha():
+            normalized = f"campo_{column_id[-4:]}"
+        return normalized
+
+    @staticmethod
+    def _suggest_type(dominant_type):
+        return {
+            "numeric": "number",
+            "text": "text",
+            "date": "date",
+            "datetime": "datetime",
+            "boolean": "boolean",
+        }.get(dominant_type, "unknown")
+
+    def _build_mapping_table(self):
+        dataset = self.result.dataset
+        profiles = {profile.column_id: profile for profile in self.result.profile.columns}
+        self.mapping_table.setRowCount(len(dataset.columns))
+        for row, column in enumerate(dataset.columns):
+            profile = profiles[column.id]
+            self.mapping_table.setItem(
+                row, 0, QTableWidgetItem(column.display_label)
+            )
+            name_input = QLineEdit(
+                self._suggest_semantic_name(column.display_label, column.id)
+            )
+            self.mapping_table.setCellWidget(row, 1, name_input)
+
+            type_combo = QComboBox()
+            type_combo.addItems(SEMANTIC_TYPES)
+            type_combo.setCurrentText(self._suggest_type(profile.dominant_type))
+            self.mapping_table.setCellWidget(row, 2, type_combo)
+
+            role_combo = QComboBox()
+            role_combo.addItems(ROLES)
+            role_combo.setCurrentText(
+                "measure" if profile.dominant_type == "numeric" else "dimension"
+            )
+            self.mapping_table.setCellWidget(row, 3, role_combo)
+            self.mapping_table.setCellWidget(row, 4, QLineEdit())
+            self.mapping_table.setCellWidget(row, 5, QCheckBox("Confirmo"))
+        self.mapping_table.resizeColumnsToContents()
+
+    def validate_mappings(self):
+        """Valida mappings únicamente cuando cada decisión fue confirmada."""
+        if self.result is None or self.result.dataset is None:
+            self.status_label.setText("Primero debes construir el dataset.")
+            return None
+
+        mappings = []
+        for row, column in enumerate(self.result.dataset.columns):
+            name_input = self.mapping_table.cellWidget(row, 1)
+            type_combo = self.mapping_table.cellWidget(row, 2)
+            role_combo = self.mapping_table.cellWidget(row, 3)
+            currency_input = self.mapping_table.cellWidget(row, 4)
+            confirmation = self.mapping_table.cellWidget(row, 5)
+            role = role_combo.currentText()
+            semantic_type = type_combo.currentText()
+            semantic_name = None if role == "ignore" else name_input.text().strip()
+            if role == "ignore":
+                semantic_type = "unknown"
+                currency = None
+            else:
+                currency = currency_input.text().strip() or None
+            mappings.append(
+                ColumnMapping(
+                    column_id=column.id,
+                    semantic_name=semantic_name,
+                    semantic_type=semantic_type,
+                    role=role,
+                    confirmed_by_user=confirmation.isChecked(),
+                    currency=currency,
+                )
+            )
+
+        try:
+            path = self.source_file_service.path_for(self.source_file)
+            self.result = self.preparation_service.prepare(
+                path,
+                selected_sheet_name=self.result.selected_sheet_name,
+                header_row_number=self.result.header_row_number,
+                column_mappings=tuple(mappings),
+                expected_sha256=self.source_file.sha256,
+                source_display_name=self.source_file.original_name,
+            )
+        except (OSError, ValueError) as exc:
+            self.status_label.setText(f"No se pudieron validar los mappings: {exc}")
+            return None
+
+        validation = self.result.mapping_validation
+        self.quality_list.clear()
+        if validation is not None:
+            for error in validation.errors:
+                self.quality_list.addItem(f"Error: {error}")
+            for warning in validation.warnings:
+                self.quality_list.addItem(f"Advertencia: {warning}")
+        if self.result.status is PreparationStatus.READY_FOR_SEMANTIC_ANALYSIS:
+            self.status_label.setText(
+                "Preparación completada. Los mappings fueron confirmados y validados."
+            )
+        else:
+            self.status_label.setText(
+                "La preparación no está lista. Corrige los errores y vuelve a confirmar."
+            )
+        return self.result
