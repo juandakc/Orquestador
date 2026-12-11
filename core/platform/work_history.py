@@ -123,6 +123,43 @@ class WorkHistoryService:
             raise HistoryValidationError(
                 "La auditoría no corresponde al SHA-256 del archivo registrado."
             )
+        if workflow_result.reportable:
+            if analysis is None or audit is None or audit.source_sha256 != actual_sha256:
+                raise HistoryValidationError(
+                    "Un análisis reportable debe conservar resultado y auditoría de la misma fuente."
+                )
+            if analysis.applied_filters != request.filters:
+                raise HistoryValidationError(
+                    "La solicitud no coincide con los filtros conservados en el resultado."
+                )
+            if analysis.included_row_count + analysis.excluded_row_count != analysis.total_row_count:
+                raise HistoryValidationError("Los conteos de filas del resultado no concilian.")
+            expected_metrics = tuple(
+                (metric.name, metric.label, metric.operation)
+                for metric in request.metrics
+            )
+            for record in analysis.records:
+                actual_metrics = tuple(
+                    (metric.name, metric.label, metric.operation)
+                    for metric in record.metrics
+                )
+                if actual_metrics != expected_metrics:
+                    raise HistoryValidationError(
+                        "La solicitud no coincide con las métricas conservadas en el resultado."
+                    )
+                if tuple(column_id for column_id, _ in record.dimensions) != request.group_by:
+                    raise HistoryValidationError(
+                        "La solicitud no coincide con las dimensiones conservadas en el resultado."
+                    )
+            if (
+                audit.checked_record_count != len(analysis.records)
+                or audit.checked_metric_count
+                != sum(len(record.metrics) for record in analysis.records)
+                or audit.checked_row_count != analysis.total_row_count
+            ):
+                raise HistoryValidationError(
+                    "La auditoría no verificó todos los registros, métricas y filas del resultado."
+                )
 
         run_id = str(uuid4())
         created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -368,6 +405,8 @@ class WorkHistoryService:
         resolved = candidate.resolve(strict=True)
         relative_to_root = resolved.relative_to(root)
         resolved.relative_to(reports_root)
+        if resolved.parent != reports_root:
+            raise ValueError("Los borradores y subcarpetas no se pueden registrar como informes finales.")
         if not resolved.is_file():
             raise ValueError("El artefacto registrado no es un archivo.")
         return resolved, relative_to_root.as_posix()
