@@ -64,6 +64,17 @@ class BackupVerification:
 
 
 @dataclass(frozen=True)
+class BackupListing:
+    path: Path
+    created_at: str | None
+    reason: str | None
+    size_bytes: int
+    valid: bool
+    backup: BackupRecord | None = None
+    integrity_error: str | None = None
+
+
+@dataclass(frozen=True)
 class BackupRestoreResult:
     restored_backup: BackupRecord
     safety_backup: BackupRecord
@@ -271,6 +282,57 @@ class BackupService:
             except BackupIntegrityError:
                 continue
         return sorted(records, key=lambda record: (record.created_at, record.backup_id), reverse=True)
+
+    def list_backup_entries(self) -> list[BackupListing]:
+        if self.paths.root.is_symlink() or self.paths.backups_dir.is_symlink():
+            raise BackupValidationError("La carpeta administrada de respaldos no puede ser un enlace simbólico.")
+        entries = []
+        for candidate in self.paths.backups_dir.glob(f"{BACKUP_PREFIX}*.zip"):
+            if candidate.is_symlink() or not candidate.is_file():
+                continue
+            size_bytes = candidate.stat().st_size
+            if _BACKUP_NAME_RE.fullmatch(candidate.name) is None:
+                entries.append(
+                    BackupListing(
+                        path=candidate,
+                        created_at=None,
+                        reason=None,
+                        size_bytes=size_bytes,
+                        valid=False,
+                        integrity_error="El nombre del archivo de respaldo no es válido.",
+                    )
+                )
+                continue
+            try:
+                backup = self.verify_backup(candidate).backup
+            except BackupIntegrityError as exc:
+                created_at = self._created_at_from_filename(candidate.name)
+                entries.append(
+                    BackupListing(
+                        path=candidate,
+                        created_at=created_at,
+                        reason=None,
+                        size_bytes=size_bytes,
+                        valid=False,
+                        integrity_error=str(exc),
+                    )
+                )
+                continue
+            entries.append(
+                BackupListing(
+                    path=candidate,
+                    created_at=backup.created_at,
+                    reason=backup.reason,
+                    size_bytes=backup.size_bytes,
+                    valid=True,
+                    backup=backup,
+                )
+            )
+        return sorted(
+            entries,
+            key=lambda entry: (entry.created_at or "", entry.path.name),
+            reverse=True,
+        )
 
     def create_automatic_backup_if_due(
         self,
@@ -527,7 +589,8 @@ class BackupService:
         database_path = data_root / "orquestador.sqlite3"
         if not database_path.is_file():
             raise BackupIntegrityError("Falta la base de datos en el staging.")
-        with sqlite3.connect(database_path) as connection:
+        connection = sqlite3.connect(database_path)
+        try:
             references = []
             references.extend(
                 ("projects", row[0], row[1])
@@ -541,6 +604,8 @@ class BackupService:
                     "SELECT relative_path, sha256 FROM report_artifacts"
                 ).fetchall()
             )
+        finally:
+            connection.close()
         for expected_root, relative_path, expected_hash in references:
             relative = PurePosixPath(relative_path)
             if (
@@ -568,7 +633,8 @@ class BackupService:
         database_path: Path,
         expected_files: dict[str, dict],
     ) -> None:
-        with sqlite3.connect(database_path) as connection:
+        connection = sqlite3.connect(database_path)
+        try:
             references = []
             references.extend(
                 ("projects", row[0], row[1])
@@ -582,6 +648,8 @@ class BackupService:
                     "SELECT relative_path, sha256 FROM report_artifacts"
                 ).fetchall()
             )
+        finally:
+            connection.close()
         for expected_root, relative_path, expected_hash in references:
             relative = PurePosixPath(relative_path)
             if (
@@ -638,7 +706,9 @@ class BackupService:
                 raise BackupIntegrityError("Una entrada del manifiesto no es válida.")
             member = entry.get("path")
             if not self._is_backup_file_path(member):
-                raise BackupIntegrityError("El manifiesto contiene una ruta insegura.")
+                raise BackupIntegrityError(
+                    f"El manifiesto contiene una ruta insegura: {member!r}."
+                )
             if member in seen:
                 raise BackupIntegrityError("El manifiesto contiene rutas duplicadas.")
             seen.add(member)
@@ -733,32 +803,48 @@ class BackupService:
             shutil.copyfileobj(source, destination)
 
     def _verify_database(self, path: Path) -> int:
+        connection = sqlite3.connect(path)
         try:
-            with sqlite3.connect(path) as connection:
-                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
-                if integrity != "ok":
-                    raise BackupIntegrityError("La base restaurada no superó integrity_check.")
-                foreign_key_errors = connection.execute("PRAGMA foreign_key_check").fetchall()
-                if foreign_key_errors:
-                    raise BackupIntegrityError("La base restaurada contiene referencias foráneas inválidas.")
-                row = connection.execute(
-                    "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
-                ).fetchone()
-                schema_version = int(row[0])
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            if integrity != "ok":
+                raise BackupIntegrityError("La base restaurada no superó integrity_check.")
+            foreign_key_errors = connection.execute("PRAGMA foreign_key_check").fetchall()
+            if foreign_key_errors:
+                raise BackupIntegrityError("La base restaurada contiene referencias foráneas inválidas.")
+            row = connection.execute(
+                "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
+            ).fetchone()
+            schema_version = int(row[0])
         except sqlite3.DatabaseError as exc:
             raise BackupIntegrityError("El snapshot de SQLite está dañado.") from exc
+        finally:
+            connection.close()
         if schema_version < 1:
             raise BackupIntegrityError("El snapshot no contiene migraciones válidas.")
         return schema_version
 
     @staticmethod
     def _database_schema_version(path: Path) -> int:
-        with sqlite3.connect(path) as connection:
+        connection = sqlite3.connect(path)
+        try:
             return int(
                 connection.execute(
                     "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
                 ).fetchone()[0]
             )
+        finally:
+            connection.close()
+
+    @staticmethod
+    def _created_at_from_filename(filename: str) -> str | None:
+        timestamp = filename[len(BACKUP_PREFIX) : len(BACKUP_PREFIX) + 16]
+        try:
+            parsed = datetime.strptime(timestamp, "%Y%m%dT%H%M%SZ").replace(
+                tzinfo=timezone.utc
+            )
+        except ValueError:
+            return None
+        return parsed.isoformat(timespec="seconds")
 
     @staticmethod
     def _checkpoint_database(path: Path) -> None:

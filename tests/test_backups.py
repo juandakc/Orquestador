@@ -1,17 +1,20 @@
 import hashlib
 import json
 import os
+import os
 import tempfile
 import unittest
 import zipfile
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from core.platform.application import ApplicationContext
 from core.platform.backups import (
     BackupApprovalRequiredError,
     BackupIntegrityError,
+    BackupRestoreError,
     BackupService,
     BackupValidationError,
 )
@@ -44,8 +47,11 @@ class BackupServiceTests(unittest.TestCase):
         verification = self.service.verify_backup(backup.path)
 
         self.assertTrue(verification.valid)
-        self.assertEqual(verification.backup_id, backup.backup_id)
-        self.assertEqual(verification.schema_version, self.context.database.schema_version)
+        self.assertEqual(verification.backup.backup_id, backup.backup_id)
+        self.assertEqual(
+            verification.backup.schema_version,
+            self.context.database.schema_version,
+        )
         self.assertEqual(
             self.service.list_backups()[0].sha256,
             backup.sha256,
@@ -77,6 +83,27 @@ class BackupServiceTests(unittest.TestCase):
 
         with self.assertRaises(BackupIntegrityError):
             self.service.verify_backup(backup.path)
+
+    def test_backup_rejects_duplicate_zip_members(self):
+        backup = self.service.create_backup(reason="manual")
+        with zipfile.ZipFile(backup.path, "a") as archive:
+            archive.writestr("data/reports/informe.pdf", b"entrada duplicada")
+
+        with self.assertRaisesRegex(BackupIntegrityError, "duplicadas"):
+            self.service.verify_backup(backup.path)
+
+    def test_backup_listing_keeps_corrupt_archives_visible_with_integrity_status(self):
+        backup = self.service.create_backup(reason="manual")
+        with zipfile.ZipFile(backup.path, "a") as archive:
+            archive.writestr("data/reports/injected.pdf", b"contenido agregado")
+
+        [listing] = self.service.list_backup_entries()
+
+        self.assertEqual(listing.path, backup.path)
+        self.assertFalse(listing.valid)
+        self.assertEqual(listing.size_bytes, backup.path.stat().st_size)
+        self.assertIsNotNone(listing.created_at)
+        self.assertIn("no coincide", listing.integrity_error)
 
     def test_backup_rejects_zip_slip_paths_before_extraction(self):
         malicious = self.paths.backups_dir / (
@@ -139,6 +166,46 @@ class BackupServiceTests(unittest.TestCase):
         self.assertTrue(result.safety_backup.path.is_file())
         self.assertEqual(self.context.database.schema_version, 4)
 
+    def test_restore_rolls_back_when_installing_managed_files_fails(self):
+        backup = self.service.create_backup(reason="manual")
+        self.context.projects.create_project("Estado actual")
+        current_report = self.paths.reports_dir / "actual.pdf"
+        current_report.write_bytes(b"estado actual")
+        current_project_names = {
+            project.name for project in self.context.projects.list_projects()
+        }
+        replace = os.replace
+        failed_once = False
+
+        def fail_projects_install(source, target):
+            nonlocal failed_once
+            if (
+                not failed_once
+                and Path(source).name == "projects"
+                and Path(source).parent.name == "data"
+                and Path(target) == self.paths.projects_dir
+            ):
+                failed_once = True
+                raise OSError("fallo simulado al instalar proyectos")
+            return replace(source, target)
+
+        with patch(
+            "core.platform.backups.os.replace",
+            side_effect=fail_projects_install,
+        ):
+            with self.assertRaises(BackupRestoreError):
+                self.service.restore_backup(backup.path, approved=True)
+
+        self.assertTrue(failed_once)
+        self.assertEqual(
+            {project.name for project in self.context.projects.list_projects()},
+            current_project_names,
+        )
+        self.assertEqual(current_report.read_bytes(), b"estado actual")
+        self.assertTrue(
+            any(record.reason == "pre_restore" for record in self.service.list_backups())
+        )
+
     def test_restore_rejects_corrupt_backup_before_creating_safety_copy(self):
         backup = self.service.create_backup(reason="manual")
         with zipfile.ZipFile(backup.path, "a") as archive:
@@ -170,6 +237,13 @@ class BackupServiceTests(unittest.TestCase):
             now=now - timedelta(days=10),
             apply_retention=False,
         )
+        invalid_old = self.service.create_backup(
+            reason="manual",
+            now=now - timedelta(days=11),
+            apply_retention=False,
+        )
+        with zipfile.ZipFile(invalid_old.path, "a") as archive:
+            archive.writestr("data/reports/injected.pdf", b"archivo invalido")
         recent = self.service.create_backup(
             reason="manual",
             now=now,
@@ -180,6 +254,7 @@ class BackupServiceTests(unittest.TestCase):
 
         self.assertEqual(removed, (old.path,))
         self.assertFalse(old.path.exists())
+        self.assertTrue(invalid_old.path.exists())
         self.assertTrue(recent.path.exists())
 
     def test_backup_rejects_a_path_outside_managed_backup_directory(self):

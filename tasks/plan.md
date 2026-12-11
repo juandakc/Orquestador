@@ -1,7 +1,7 @@
-# Implementation Plan: Persistencia del historial de trabajo
+# Implementation Plan: Historial de trabajo y respaldos
 
 ## Overview
-Persistir ejecuciones de análisis y entregables finales en SQLite local, vinculados al proyecto y al archivo fuente. La pantalla de historial se implementará en una fase posterior, consumiendo un contrato estable de servicio.
+Persistir ejecuciones de análisis y entregables finales en SQLite local, vinculados al proyecto y al archivo fuente. La interfaz de historial consume el servicio persistente; la fase de respaldos añade recuperación local verificable.
 
 ## Architecture Decisions
 - SQLite continúa siendo la fuente local de verdad; no se incorpora telemetría ni almacenamiento externo.
@@ -25,11 +25,19 @@ Persistir ejecuciones de análisis y entregables finales en SQLite local, vincul
 - [x] Ningún archivo fuente se modifica.
 - [x] Los artefactos no pueden registrarse fuera del directorio administrado.
 
-### Phase 2: Integración de interfaz (siguiente PR)
+### Phase 2: Integración de interfaz
 - [x] Registrar ejecuciones desde el workspace de Análisis.
 - [x] Registrar entregables después de la aprobación explícita.
 - [x] Construir la pantalla Historial por proyecto.
 - [x] Permitir abrir artefactos finales existentes sin confundir borradores con entregables.
+
+### Phase 3: Respaldos y recuperación
+- [x] Corregir el cierre de conexiones SQLite de staging durante verificación y restauración.
+- [x] Exponer respaldos válidos e inválidos con fecha, motivo, tamaño e integridad.
+- [x] Integrar creación, verificación y restauración confirmada en Configuración.
+- [x] Ejecutar el respaldo automático debido al iniciar la aplicación, sin bloquear la interfaz.
+- [x] Probar rollback ante un fallo durante el intercambio de archivos administrados.
+- [ ] Ejecutar suite completa en CI y confirmar el SHA actualizado del PR.
 
 ## Risks and Mitigations
 | Riesgo | Impacto | Mitigación |
@@ -39,6 +47,8 @@ Persistir ejecuciones de análisis y entregables finales en SQLite local, vincul
 | Ruta manipulada o enlace simbólico | Alto | Guardar rutas relativas; resolver y validar dentro de AppPaths.root |
 | Reintento de registro de artefacto | Medio | ID estable del artefacto y verificación de igualdad antes de devolver el registro existente |
 | Eliminación con historial dependiente | Alto | FK RESTRICT y eliminación autorizada futura |
+| Respaldo dañado o manipulado | Alto | Verificación de manifiesto, contenido, hashes y rutas antes de restaurar |
+| Fallo al reemplazar estado durante restauración | Alto | Copia de seguridad previa y rollback comprobado ante fallo de instalación |
 
 ## Open Questions
 - Ninguna para la persistencia local inicial. La UI de historial y la política de eliminación se abordarán en su propia fase.
