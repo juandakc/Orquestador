@@ -4,6 +4,7 @@ from .engine import AnalysisEngine
 from .errors import (
     AnalyticsError,
     AnalysisRequestError,
+    FilterEvaluationError,
     DatasetIntegrityError,
     MappingValidationError,
     NumericValueError,
