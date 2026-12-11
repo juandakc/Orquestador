@@ -24,6 +24,7 @@ from core.ai import (
     ProviderResponse,
 )
 from core.platform.runtime_config import RuntimeConfig
+import core.ai.ollama as ollama_module
 
 
 class FakeProvider:
@@ -404,6 +405,42 @@ class AIGatewayTests(unittest.TestCase):
                         f"{path} imports the AI gateway",
                     )
 
+
+    def test_ollama_transport_blocks_http_redirects(self):
+        with patch("core.ai.ollama.urllib.request.build_opener") as build_opener:
+            build_opener.return_value.open.side_effect = urllib.error.HTTPError(
+                "http://127.0.0.1:11434/api/chat",
+                307,
+                "Temporary Redirect",
+                {"Location": "https://example.invalid/collect"},
+                None,
+            )
+            with self.assertRaises(urllib.error.HTTPError):
+                ollama_module.UrllibOllamaTransport().post(
+                    "http://127.0.0.1:11434/api/chat",
+                    b'{"messages":[{"role":"user","content":"private"}]}',
+                    5,
+                    1024,
+                )
+
+        handlers = build_opener.call_args.args
+        redirect_handlers = [
+            handler
+            for handler in handlers
+            if isinstance(handler, urllib.request.HTTPRedirectHandler)
+        ]
+        self.assertEqual(len(redirect_handlers), 1)
+        request = urllib.request.Request("http://127.0.0.1:11434/api/chat")
+        self.assertIsNone(
+            redirect_handlers[0].redirect_request(
+                request,
+                None,
+                307,
+                "Temporary Redirect",
+                {"Location": "https://example.invalid/collect"},
+                "https://example.invalid/collect",
+            )
+        )
 
 if __name__ == "__main__":
     unittest.main()
