@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
     QVBoxLayout,
     QMessageBox,
@@ -168,7 +169,19 @@ class MainWindow(QMainWindow):
         }
         for page in self.pages.values():
             self.page_stack.addWidget(page)
-        layout.addWidget(self.page_stack, 1)
+
+        self.workspace_scroll = QScrollArea()
+        self.workspace_scroll.setObjectName("workspaceScroll")
+        self.workspace_scroll.setWidgetResizable(True)
+        self.workspace_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.workspace_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.workspace_scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.workspace_scroll.setWidget(self.page_stack)
+        layout.addWidget(self.workspace_scroll, 1)
         return workspace
 
     def _build_context_panel(self):
@@ -346,6 +359,11 @@ class MainWindow(QMainWindow):
 
         self.context_panel.setVisible(show_context)
         self.sidebar.setFixedWidth(76 if compact_navigation else 238)
+        self.project_summary.setVisible(width >= 980)
+        if width < 980:
+            self.project_summary.setToolTip(self.project_summary.text())
+        else:
+            self.project_summary.setToolTip("")
 
         compact_labels = {
             "home": "IN",
