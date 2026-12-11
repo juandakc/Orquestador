@@ -432,6 +432,7 @@ class MainWindow(QMainWindow):
             return
         self.pages["history"].refresh()
         self.context_status.setText("Informe final guardado en el historial del proyecto.")
+        self._update_workflow_controls()
 
     def _on_backup_restored(self, result):
         projects = self.context.projects.list_projects()
