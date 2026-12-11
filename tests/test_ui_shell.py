@@ -647,4 +647,4 @@ class GuidedWorkflowTests(unittest.TestCase):
         source_path.write_text("Estado,Importe\\nPagadas,100\\n", encoding="utf-8")
         self.window.pages["data"].import_source_file(source_path)
         self.assertTrue(self.window.continue_button.isEnabled())
-        self.assertEqual(self.window.continue_button.text(), "Revisar información")
+        self.assertEqual(self.window.continue_button.text(), "Continuar")
