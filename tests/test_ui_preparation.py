@@ -60,7 +60,7 @@ class PreparationDialogTests(unittest.TestCase):
         marker = "PRIVATE_PATH_C_Users_analyst_managed_source_xlsx"
         with patch.object(
             self.context.dataset_preparation,
-            "inspect_source",
+            "prepare",
             side_effect=OSError(f"cannot open {marker}"),
         ):
             result = self.dialog.inspect_source()
