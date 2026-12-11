@@ -61,4 +61,5 @@ class ApplicationContext:
             header_row_number=header_row_number,
             column_mappings=column_mappings,
             expected_sha256=source_file.sha256,
+            source_display_name=source_file.original_name,
         )
