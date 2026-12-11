@@ -12,7 +12,7 @@ sus commits y sus checks.
 
 | Severidad | Hallazgo | Estado |
 |---|---|---|
-| Media | La aplicación activa todavía ejecuta `core.agent_runtime.OllamaLocal` directamente y no pasa por `AIGateway`. Esto deja fuera del Gateway límites centrales, selección por configuración y validación estructurada compartida en el flujo real de informes. | Pendiente como integración de fase posterior |
+| Media | El código legado `Ventana`/`AgenteRuntime` y el módulo anterior `core/agents.py` conservan adaptadores Ollama directos. | Pendiente de migración o retiro controlado; no están conectados al arranque principal actual |
 | Media | Ciertas excepciones no controladas de JSON de configuración podían escapar como `RecursionError`, `MemoryError` u otra excepción de parsing. | Corregido |
 | Media | Las respuestas del Gateway podían permitir que un JSON parser inesperadamente fallara fuera del contrato `AIResponseValidationError`. | Corregido |
 | Media | El runtime directo de agentes aceptaba JSON con claves duplicadas o constantes no finitas (`NaN`, `Infinity`) hasta que las validaciones posteriores intentaran interpretar el objeto ya perdido. | Corregido |
@@ -34,16 +34,28 @@ sus commits y sus checks.
 
 ## Estado de integración
 
+La ruta de arranque principal está integrada con el Gateway:
+
+1. `app.main()` inicializa `ApplicationContext`.
+2. `ApplicationContext` crea una instancia de `OllamaProvider`, la registra en
+   `AIGateway` y construye `AIAnalysisPlanner`.
+3. `MainWindow` entrega el planificador a `AnalysisPage`.
+4. La planificación de análisis de la interfaz utiliza el Gateway y no
+   `core.agent_runtime.OllamaLocal`.
+
+La clase antigua `Ventana` sigue definida en `app.py` e importa el runtime
+anterior, pero `app.main()` no la instancia: crea `MainWindow(context)`.
+`core/agent_runtime.py` y `core/agents.py` conservan implementaciones legacy
+con adaptadores Ollama directos. No se consideran un bypass activo del flujo
+principal; deben migrarse o retirarse después de comprobar sus referencias y
+compatibilidad.
+
 La integración del Gateway con `ApplicationContext` existe y la configuración
 v1 se migra a v2 con Ollama local seleccionado y modelo vacío. Esa migración
 se probó y no elimina ni modifica el resto de políticas runtime.
 
 Los cálculos deterministas, la auditoría independiente y los reportes no fueron
 modificados. La IA continúa separada de esos módulos.
-
-El runtime activo de agentes sigue siendo una implementación previa a la
-integración Gateway. Esta condición está documentada como deuda de integración,
-no como una regresión de analítica ni como un proveedor externo habilitado.
 
 ## Límites pendientes
 
@@ -52,23 +64,28 @@ no como una regresión de analítica ni como un proveedor externo habilitado.
   implementada una autorización externa real.
 - Ollama HTTP usa un socket timeout de 180 segundos, pero no puede interrumpir
   inmediatamente una llamada que ya está en curso.
-- Falta migrar `OllamaLocal` y `AgentePlanificador` del runtime activo al
-  `AIGateway` central.
+- Falta decidir y ejecutar la migración o eliminación controlada de `OllamaLocal`
+  y `AgentePlanificador` en los módulos legacy `core/agent_runtime.py` y
+  `core/agents.py`; primero se debe confirmar si existe algún consumidor fuera
+  del arranque principal.
 - Falta registrar formalmente consumo y eventos técnicos del Gateway.
 
 ## Pruebas verificadas
 
-- Gateway: 21 pruebas pasaron.
-- Configuración runtime: 13 pruebas pasaron.
-- Runtime de agentes: 21 pruebas pasaron.
-- `compileall`: pasó.
-- `git diff --check`: pasó.
-- Suite completa local: 262 pruebas contabilizadas; 257 pasaron, 4 se omitieron
-  por restricciones de privilegios del entorno Windows y 1 terminó con un error
-  de entorno (`WinError 1314`) al crear un enlace simbólico para una prueba de
-  activo corporativo. El error no debe contabilizarse como prueba aprobada.
-- Revisión técnica de seguridad: sin vulnerabilidades explotables adicionales;
-  quedó un hallazgo arquitectónico medio por integración pendiente.
+- En el checkpoint de UI y catálogo Ollama de PR #37, GitHub Actions ejecutó
+  **321 pruebas**, todas aprobadas.
+- Los workflows de `push` y `pull_request` pasaron.
+- La compilación de la aplicación y los módulos de prueba pasó.
+- Se verificaron contratos del Gateway, configuración, transporte Ollama,
+  descubrimiento local, selección de modelo, errores seguros y comportamiento
+  de interfaz.
+- El antiguo error de entorno Windows `WinError 1314` no aparece en el
+  checkpoint de CI actual; no se cuenta como prueba aprobada ni como fallo
+  vigente de esa ejecución.
+
+La revisión técnica no encontró vulnerabilidades explotables adicionales en
+el alcance verificado. Permanece una deuda arquitectónica de código legacy que
+no forma parte de la ruta de arranque principal.
 
 ## Próximo paso recomendado
 
