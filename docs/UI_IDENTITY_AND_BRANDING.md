@@ -10,6 +10,8 @@ Esta separación es una regla arquitectónica, no una preferencia de presentaci�
 
 La aplicación de escritorio PySide6 utiliza su propio sistema de diseño centralizado en `ui/theme.py`. Este sistema define la paleta, tipografía de interfaz, jerarquía, superficies, navegación, estados y componentes visuales de Orquestador.
 
+El arranque registra tanto el nombre de aplicación como el nombre de organización de Qt como `Orquestador`. Ningún perfil de cliente debe cambiar esa identidad ni los espacios de configuración del producto.
+
 La ventana principal y sus elementos de navegación no deben:
 - Cargar el logo, los colores, las tipografías o las plantillas de un cliente.
 - Depender de `BrandProfile`, `BrandStyle` o de la configuración de branding de un proyecto.
