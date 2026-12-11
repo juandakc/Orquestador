@@ -154,6 +154,17 @@ class AIGatewayTests(unittest.TestCase):
         with self.assertRaises(AIOutputLimitError):
             provider.list_models()
 
+    def test_ollama_provider_rejects_catalog_with_too_many_models(self):
+        models = [{"name": f"model-{index}"} for index in range(257)]
+        provider = OllamaProvider(
+            transport=FakeCatalogTransport(
+                json.dumps({"models": models}).encode("utf-8")
+            )
+        )
+
+        with self.assertRaises(AIProviderResponseError):
+            provider.list_models()
+
     def test_ollama_provider_rejects_duplicate_catalog_keys(self):
         provider = OllamaProvider(
             transport=FakeCatalogTransport(
@@ -486,6 +497,7 @@ class AIGatewayTests(unittest.TestCase):
             )
 
         self.assertEqual(result, b'{"models":[{"name":"qwen2.5:7b"}]}')
+        response.__enter__.return_value.read.assert_called_once_with(1025)
         handlers = build_opener.call_args.args
         proxy_handlers = [
             handler
@@ -500,6 +512,16 @@ class AIGatewayTests(unittest.TestCase):
         self.assertEqual(len(proxy_handlers), 1)
         self.assertEqual(proxy_handlers[0].proxies, {})
         self.assertEqual(len(redirect_handlers), 1)
+        self.assertIsNone(
+            redirect_handlers[0].redirect_request(
+                urllib.request.Request("http://127.0.0.1:11434/api/tags"),
+                None,
+                302,
+                "Found",
+                {},
+                "http://example.com/api/tags",
+            )
+        )
 
     def test_ollama_transport_blocks_http_redirects(self):
         with patch("core.ai.ollama.urllib.request.build_opener") as build_opener:
