@@ -11,6 +11,7 @@ from core.analytics.engine import (
     NumericValueError,
     FilterEvaluationError,
 )
+from core.analytics.models import FilterCondition, FilterOperator
 from core.ingestion.dataset import Dataset, DatasetColumn, DatasetRow
 from core.ingestion.semantic_mapping import ColumnMapping
 
