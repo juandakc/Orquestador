@@ -10,7 +10,8 @@ or external-consent UI in the desktop application.
 
 The legacy agent implementations in `core/agent_runtime.py` and
 `core/agents.py` remain in the repository but are not instantiated by the
-current `app.main() -> ApplicationContext -> MainWindow` startup path. They
+`app.main() -> ApplicationContext -> MainWindow` startup path in this
+implementation branch. They
 must not be reintroduced into new workflows; any future migration or removal
 requires a reference audit and regression tests.
 
