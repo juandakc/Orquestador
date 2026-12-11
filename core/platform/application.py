@@ -32,6 +32,7 @@ class ApplicationContext:
     work_history: WorkHistoryService
     backup_service: BackupService
     ai_gateway: AIGateway
+    ollama_provider: OllamaProvider
     ai_analysis_planner: AIAnalysisPlanner
     dataset_preparation: DatasetPreparationService
     analytics_engine: AnalysisEngine
@@ -59,8 +60,9 @@ class ApplicationContext:
         config_store = RuntimeConfigStore(app_paths, database=database)
         config = config_store.load()
         backup_service = BackupService(app_paths, database, config_store)
+        ollama_provider = OllamaProvider()
         ai_gateway = AIGateway(
-            {"ollama": OllamaProvider()},
+            {"ollama": ollama_provider},
             settings_provider=config_store.load,
         )
         ai_analysis_planner = AIAnalysisPlanner(ai_gateway)
@@ -78,6 +80,7 @@ class ApplicationContext:
             work_history=work_history,
             backup_service=backup_service,
             ai_gateway=ai_gateway,
+            ollama_provider=ollama_provider,
             ai_analysis_planner=ai_analysis_planner,
             dataset_preparation=dataset_preparation,
             analytics_engine=analytics_engine,
