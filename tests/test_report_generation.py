@@ -17,6 +17,7 @@ from core.branding.service import BrandingService
 from core.reports.generator import (
     ReportApprovalRequiredError,
     ReportFormat,
+    ReportGenerationError,
     ReportGenerator,
     StaleReportPreviewError,
 )
@@ -182,7 +183,7 @@ class ReportGenerationTests(unittest.TestCase):
             }
         )
 
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ReportGenerationError):
             self.generator.preview(result, ReportFormat.PDF, title="Informe")
 
 
