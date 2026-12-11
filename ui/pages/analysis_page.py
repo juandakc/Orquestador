@@ -45,6 +45,7 @@ class AnalysisPage(QWidget):
         self.analysis_workflow = analysis_workflow
         self.preparation = None
         self.last_result = None
+        self.last_request = None
         self._mappings = {}
         self._columns = {}
 
@@ -191,17 +192,27 @@ class AnalysisPage(QWidget):
 
         remove_button = QPushButton("Quitar")
         remove_button.clicked.connect(
-            lambda checked=False, target=row: self._remove_metric(target)
+            lambda checked=False, button=remove_button: self._remove_metric_button(button)
         )
         self.metric_table.setCellWidget(row, 3, remove_button)
         operation_combo.currentTextChanged.connect(
-            lambda value, target=row: self._populate_metric_columns(target, value)
+            lambda value, combo=operation_combo: self._populate_metric_columns(
+                self._metric_row(combo), value
+            )
         )
         self._populate_metric_columns(row, operation_combo.currentText())
 
-    def _remove_metric(self, row):
-        if 0 <= row < self.metric_table.rowCount():
-            self.metric_table.removeRow(row)
+    def _metric_row(self, widget):
+        for row in range(self.metric_table.rowCount()):
+            if self.metric_table.cellWidget(row, 2) is widget:
+                return row
+        return -1
+
+    def _remove_metric_button(self, button):
+        for row in range(self.metric_table.rowCount()):
+            if self.metric_table.cellWidget(row, 3) is button:
+                self.metric_table.removeRow(row)
+                return
 
     def _populate_metric_columns(self, row, operation_label):
         if not 0 <= row < self.metric_table.rowCount():
@@ -300,6 +311,7 @@ class AnalysisPage(QWidget):
             return None
 
         self.run_button.setEnabled(False)
+        self.last_request = request
         try:
             result = self.analysis_workflow.execute(self.preparation, request)
         except Exception as exc:
@@ -325,7 +337,7 @@ class AnalysisPage(QWidget):
                 self.warnings_label.setText("\n".join(findings or result.warnings))
             return result
 
-        self._render_result(result)
+        self._render_result(result, request)
         self.audit_label.setText(
             "Auditoría: verificada"
             if result.audit_report.verified
@@ -339,13 +351,13 @@ class AnalysisPage(QWidget):
         self.warnings_label.setText("\n".join(result.warnings))
         return result
 
-    def _render_result(self, workflow_result):
+    def _render_result(self, workflow_result, request):
         analysis = workflow_result.analysis_result
         group_id = self.group_combo.currentData()
         headers = []
         if group_id:
             headers.append(self._mappings[group_id].semantic_name)
-        headers.extend(metric.label for metric in analysis.records[0].metrics)
+        headers.extend(metric.label for metric in request.metrics)
         headers.append("Filas fuente")
         self.result_table.setColumnCount(len(headers))
         self.result_table.setHorizontalHeaderLabels(headers)
