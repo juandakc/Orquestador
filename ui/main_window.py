@@ -90,11 +90,10 @@ class MainWindow(QMainWindow):
         self.pages["projects"].create_button.hide()
         self.pages["data"].prepare_button.hide()
         self.project_summary.hide()
-        projects = self.context.projects.list_projects()
-        if projects:
-            self._on_project_selected(projects[0])
-        else:
-            self._on_project_selected(None)
+        self._on_project_selected(None)
+        self.pages["projects"].name_input.textChanged.connect(
+            self._update_workflow_controls
+        )
         self.sidebar.hide()
         self.context_panel.hide()
         self.navigate("projects")
