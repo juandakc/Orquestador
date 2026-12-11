@@ -1,77 +1,87 @@
-"""Tema visual consistente para el workspace de escritorio."""
+"""Tema propio de Orquestador, independiente de la marca de cada cliente."""
 
-from core.branding.service import BrandStyle
+# Paleta neutral del producto. Los perfiles corporativos solo afectan entregables.
+PRODUCT_COLORS = {
+    "background": "#F7F8FA",
+    "surface": "#FFFFFF",
+    "sidebar": "#F9FAFB",
+    "border": "#E5E7EB",
+    "text": "#111827",
+    "muted": "#6B7280",
+    "accent": "#2563EB",
+    "accent_soft": "#DBEAFE",
+    "navigation": "#374151",
+    "navigation_hover": "#EEF2F7",
+}
 
 
-def build_stylesheet(style: BrandStyle) -> str:
-    primary = f"#{style.primary_color}"
-    secondary = f"#{style.secondary_color}"
-    text = f"#{style.text_color}"
-    muted = f"#{style.muted_color}"
+def build_stylesheet() -> str:
+    colors = PRODUCT_COLORS
     return f"""
     QWidget {{
-        background: #F5F7FA;
-        color: {text};
+        background: {colors["background"]};
+        color: {colors["text"]};
         font-family: "Segoe UI", "Arial";
         font-size: 10pt;
     }}
     QFrame#sidebar {{
-        background: #14283F;
-        border: none;
+        background: {colors["sidebar"]};
+        border-right: 1px solid {colors["border"]};
     }}
     QFrame#contextPanel {{
-        background: #FFFFFF;
-        border-left: 1px solid #E1E6ED;
+        background: {colors["surface"]};
+        border-left: 1px solid {colors["border"]};
     }}
-    QLabel#sidebarBrand {{
-        color: #FFFFFF;
-        font-size: 15pt;
+    QLabel#productIdentity {{
+        color: {colors["text"]};
+        font-size: 14pt;
         font-weight: 700;
+        letter-spacing: 0.5px;
         padding: 14px 8px;
     }}
     QPushButton#navigationButton {{
         background: transparent;
-        color: #DCE5EF;
+        color: {colors["navigation"]};
         border: none;
         border-radius: 8px;
         text-align: left;
-        padding: 12px 14px;
+        padding: 11px 14px;
         margin: 2px 6px;
         font-size: 10pt;
     }}
     QPushButton#navigationButton:hover {{
-        background: #25415F;
-        color: #FFFFFF;
+        background: {colors["navigation_hover"]};
+        color: {colors["text"]};
     }}
     QPushButton#navigationButton[active="true"] {{
-        background: {primary};
-        color: #FFFFFF;
+        background: {colors["accent_soft"]};
+        color: {colors["accent"]};
         font-weight: 700;
     }}
     QFrame#topbar {{
-        background: #FFFFFF;
-        border-bottom: 1px solid #E1E6ED;
+        background: {colors["surface"]};
+        border-bottom: 1px solid {colors["border"]};
     }}
     QLabel#pageTitle {{
         font-size: 18pt;
         font-weight: 700;
-        color: {primary};
+        color: {colors["text"]};
     }}
     QLabel#sectionTitle {{
         font-size: 13pt;
         font-weight: 700;
-        color: {primary};
+        color: {colors["text"]};
     }}
     QLabel#muted {{
-        color: {muted};
+        color: {colors["muted"]};
     }}
     QFrame#surface {{
-        background: #FFFFFF;
-        border: 1px solid #E1E6ED;
+        background: {colors["surface"]};
+        border: 1px solid {colors["border"]};
         border-radius: 12px;
     }}
     QPushButton#primaryButton {{
-        background: {primary};
+        background: {colors["accent"]};
         color: #FFFFFF;
         border: none;
         border-radius: 8px;
@@ -79,25 +89,25 @@ def build_stylesheet(style: BrandStyle) -> str:
         font-weight: 700;
     }}
     QPushButton#primaryButton:hover {{
-        background: #294A70;
+        background: #1D4ED8;
     }}
     QPushButton#primaryButton:disabled {{
         background: #AAB7C5;
         color: #EEF2F6;
     }}
     QLineEdit, QTextEdit, QComboBox, QListWidget {{
-        background: #FFFFFF;
+        background: {colors["surface"]};
         border: 1px solid #CBD5E1;
         border-radius: 7px;
         padding: 8px;
-        selection-background-color: {secondary};
+        selection-background-color: {colors["accent_soft"]};
     }}
     QListWidget::item {{
         padding: 8px;
         border-bottom: 1px solid #EEF1F5;
     }}
     QListWidget::item:selected {{
-        background: {secondary};
-        color: {primary};
+        background: {colors["accent_soft"]};
+        color: {colors["accent"]};
     }}
     """
