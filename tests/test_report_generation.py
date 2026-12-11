@@ -136,7 +136,7 @@ class ReportGenerationTests(unittest.TestCase):
         self.assertIn("PLANTILLA", workbook.sheetnames)
         self.assertIn("INFORME", workbook.sheetnames)
         sheet = workbook["INFORME"]
-        self.assertIn("BORRADOR", sheet["A2"].value)
+        self.assertIn("BORRADOR", sheet["A4"].value)
         self.assertEqual(len(sheet._images), 1)
 
     def test_finalize_requires_explicit_approval(self):
@@ -169,7 +169,7 @@ class ReportGenerationTests(unittest.TestCase):
 
         self.assertTrue(artifact.path.is_file())
         self.assertFalse(artifact.draft)
-        self.assertNotIn("BORRADOR", str(workbook["INFORME"]["A2"].value))
+        self.assertNotIn("BORRADOR", str(workbook["INFORME"]["A4"].value))
 
     def test_preview_file_tampering_blocks_finalization(self):
         preview = self.generator.preview(
