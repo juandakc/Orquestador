@@ -186,6 +186,17 @@ class DesktopShellTests(unittest.TestCase):
             self.window.pages["analysis"],
         )
 
+    def test_project_form_has_persistent_accessible_field_labels(self):
+        page = self.window.pages["projects"]
+
+        self.assertIs(page.name_label.buddy(), page.name_input)
+        self.assertIs(page.description_label.buddy(), page.description_input)
+        self.assertEqual(page.name_input.accessibleName(), "Nombre del proyecto")
+        self.assertEqual(
+            page.description_input.accessibleName(),
+            "Descripción (opcional)",
+        )
+
     def test_project_page_creates_and_selects_project(self):
         page = self.window.pages["projects"]
         page.name_input.setText("  Informe financiero  ")
