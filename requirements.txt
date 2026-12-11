@@ -1,3 +1,4 @@
 openpyxl>=3.1
 Pillow>=10.0
 PySide6-Essentials>=6.6
+reportlab>=4.0
