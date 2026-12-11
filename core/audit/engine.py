@@ -97,6 +97,8 @@ class AuditEngine:
                 "FILTER_RECOMPUTATION_FAILED",
                 FindingSeverity.BLOCKING,
                 f"No fue posible reproducir los filtros desde la fuente: {exc}",
+                affected_row_numbers=getattr(exc, "row_numbers", ()),
+                column_id=getattr(exc, "column_id", None),
             ))
             return self._report(dataset, analysis_result, findings, dataset.row_count, 0, 0)
 
