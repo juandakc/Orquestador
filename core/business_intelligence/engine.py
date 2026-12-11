@@ -40,6 +40,14 @@ class BusinessIntelligenceEngine:
             raise BusinessIntelligenceError(
                 "La auditoría no corresponde a la misma fuente o cantidad de filas del análisis."
             )
+        expected_metric_count = sum(len(record.metrics) for record in analysis.records)
+        if (
+            audit.checked_record_count != len(analysis.records)
+            or audit.checked_metric_count != expected_metric_count
+        ):
+            raise BusinessIntelligenceError(
+                "La auditoría no verificó todos los registros y métricas que se pretenden presentar."
+            )
         if (
             analysis.included_row_count + analysis.excluded_row_count
             != analysis.total_row_count
