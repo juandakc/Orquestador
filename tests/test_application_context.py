@@ -46,6 +46,7 @@ class ApplicationContextTests(unittest.TestCase):
 
         self.assertEqual(inspection.source_sha256, source_file.sha256)
         self.assertEqual(inspection.status.value, "selection_required")
+        self.assertEqual(prepared.dataset.source_name, "ventas.csv")
         self.assertEqual(prepared.dataset.rows[0].values, ("2026-01-01", "150000"))
         self.assertEqual(original.read_text(encoding="utf-8"), "Fecha,Importe\\n2026-01-01,150000\\n")
 
