@@ -48,14 +48,14 @@ class ApplicationContext:
         audit_engine = AuditEngine()
         analysis_workflow = AnalysisWorkflow(analytics_engine, audit_engine)
         business_intelligence = BusinessIntelligenceEngine()
+        config_store = RuntimeConfigStore(app_paths, database=database)
+        config = config_store.load()
         branding_service = BrandingService()
         report_generator = ReportGenerator(
             branding_service,
             app_paths.reports_dir,
             default_profile_id=config.branding_profile,
         )
-        config_store = RuntimeConfigStore(app_paths, database=database)
-        config = config_store.load()
         return cls(
             paths=app_paths,
             database=database,
