@@ -8,11 +8,12 @@ from .models import AuditFinding, FindingSeverity
 
 class AuditReconciler:
     @classmethod
-    def expected_groups(cls, dataset, request, column_indexes):
+    def expected_groups(cls, dataset, request, column_indexes, included_row_indexes):
         if not request.group_by:
-            return {(): ((), list(range(dataset.row_count)))}
+            return {(): ((), list(included_row_indexes))}
         groups = {}
-        for row_index, row in enumerate(dataset.rows):
+        for row_index in included_row_indexes:
+            row = dataset.rows[row_index]
             dimensions = tuple(
                 row.values[column_indexes[column_id]]
                 if column_indexes[column_id] < len(row.values)
