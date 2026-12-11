@@ -202,7 +202,9 @@ class DesktopShellTests(unittest.TestCase):
             lambda: (_ for _ in ()).throw(OSError(f"cannot access {marker}")),
         )
         failures = []
-        task.failed.connect(lambda operation, message: failures.append((operation, message)))
+        task.failed.connect(
+            lambda operation, message: failures.append((operation, message))
+        )
 
         with self.assertLogs("ui.pages.backups_page", level="WARNING") as captured:
             task.run()
@@ -212,6 +214,26 @@ class DesktopShellTests(unittest.TestCase):
         self.assertNotIn(marker, failures[0][1])
         self.assertNotIn(marker, "\\n".join(captured.output))
         self.assertIn("No se pudo", failures[0][1])
+
+    def test_backup_task_sanitizes_unexpected_exception_details(self):
+        marker = "PRIVATE_TOKEN_or_internal_stack_detail"
+        task = _BackupTask(
+            "restore",
+            lambda: (_ for _ in ()).throw(RuntimeError(marker)),
+        )
+        failures = []
+        task.failed.connect(
+            lambda operation, message: failures.append((operation, message))
+        )
+
+        with self.assertLogs("ui.pages.backups_page", level="ERROR") as captured:
+            task.run()
+
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0][0], "restore")
+        self.assertNotIn(marker, failures[0][1])
+        self.assertNotIn(marker, "\\n".join(captured.output))
+        self.assertIn("error inesperado", failures[0][1].lower())
 
     def test_settings_page_displays_corrupt_backup_and_disables_restoration(self):
         backup = self.context.backup_service.create_backup(reason="manual")
