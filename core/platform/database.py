@@ -53,6 +53,47 @@ _MIGRATIONS = (
             )""",
         ),
     ),
+    (
+        4,
+        (
+            """CREATE TABLE analysis_runs (
+                id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+                source_file_id TEXT NOT NULL REFERENCES source_files(id) ON DELETE RESTRICT,
+                source_name TEXT NOT NULL,
+                source_sha256 TEXT NOT NULL CHECK(length(source_sha256) = 64),
+                workflow_status TEXT NOT NULL,
+                audit_status TEXT,
+                reportable INTEGER NOT NULL CHECK(reportable IN (0, 1)),
+                total_row_count INTEGER CHECK(total_row_count IS NULL OR total_row_count >= 0),
+                included_row_count INTEGER CHECK(included_row_count IS NULL OR included_row_count >= 0),
+                excluded_row_count INTEGER CHECK(excluded_row_count IS NULL OR excluded_row_count >= 0),
+                request_json TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                warnings_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX idx_analysis_runs_project_created ON analysis_runs(project_id, created_at DESC, id DESC)",
+            """CREATE TABLE report_artifacts (
+                id TEXT PRIMARY KEY,
+                analysis_run_id TEXT NOT NULL REFERENCES analysis_runs(id) ON DELETE RESTRICT,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+                source_file_id TEXT NOT NULL REFERENCES source_files(id) ON DELETE RESTRICT,
+                title TEXT NOT NULL,
+                report_type TEXT NOT NULL,
+                format TEXT NOT NULL CHECK(format IN ('xlsx', 'pdf', 'png', 'jpg')),
+                relative_path TEXT NOT NULL UNIQUE,
+                sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+                source_sha256 TEXT NOT NULL CHECK(length(source_sha256) = 64),
+                data_fingerprint TEXT NOT NULL CHECK(length(data_fingerprint) = 64),
+                brand_profile_id TEXT NOT NULL,
+                brand_version TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX idx_report_artifacts_project_created ON report_artifacts(project_id, created_at DESC, id DESC)",
+            "CREATE INDEX idx_report_artifacts_analysis_run ON report_artifacts(analysis_run_id)",
+        ),
+    ),
 )
 
 
