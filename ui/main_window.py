@@ -412,6 +412,14 @@ class MainWindow(QMainWindow):
             )
             event.ignore()
             return
+        if self.pages["settings"].models_in_progress:
+            QMessageBox.information(
+                self,
+                "Consulta de modelos en curso",
+                "Espera a que termine la consulta de modelos locales antes de cerrar.",
+            )
+            event.ignore()
+            return
         if self.pages["analysis"].planning_in_progress:
             QMessageBox.information(
                 self,
