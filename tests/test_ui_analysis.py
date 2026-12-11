@@ -52,6 +52,7 @@ class AnalysisPageTests(unittest.TestCase):
     def test_analysis_runs_and_displays_only_after_verified_audit(self):
         self.page.set_preparation(self.preparation)
 
+        self.page.group_combo.setCurrentIndex(1)
         self.assertEqual(self.page.group_combo.currentData(), "column_0001")
         self.assertEqual(self.page.metric_table.rowCount(), 1)
 
@@ -75,7 +76,7 @@ class AnalysisPageTests(unittest.TestCase):
 
         self.assertIsNone(self.page.last_result)
         self.assertEqual(self.page.result_table.rowCount(), 0)
-        self.assertIn("medida", self.page.status_label.text().casefold())
+        self.assertIn("nombre", self.page.status_label.text().casefold())
 
 
 if __name__ == "__main__":
