@@ -1,0 +1,83 @@
+"""Gestión visual de proyectos locales."""
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+
+class ProjectsPage(QWidget):
+    project_selected = Signal(object)
+
+    def __init__(self, project_service, parent=None):
+        super().__init__(parent)
+        self.project_service = project_service
+        self.name_input = QLineEdit()
+        self.name_input.setPlaceholderText("Nombre del proyecto")
+        self.description_input = QLineEdit()
+        self.description_input.setPlaceholderText("Descripción (opcional)")
+        self.create_button = QPushButton("Crear proyecto")
+        self.create_button.setObjectName("primaryButton")
+        self.project_list = QListWidget()
+        self.message_label = QLabel()
+        self.message_label.setWordWrap(True)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(28, 24, 28, 28)
+        layout.setSpacing(16)
+        layout.addWidget(QLabel("Proyectos", objectName="sectionTitle"))
+
+        form = QFrame()
+        form.setObjectName("surface")
+        form_layout = QVBoxLayout(form)
+        form_layout.setContentsMargins(18, 18, 18, 18)
+        form_layout.addWidget(QLabel("Crear un proyecto"))
+        form_layout.addWidget(self.name_input)
+        form_layout.addWidget(self.description_input)
+        form_layout.addWidget(self.create_button)
+        layout.addWidget(form)
+        layout.addWidget(QLabel("Proyectos disponibles"))
+        layout.addWidget(self.project_list, 1)
+        layout.addWidget(self.message_label)
+
+        self.create_button.clicked.connect(self.create_project)
+        self.project_list.itemClicked.connect(self._select_item)
+        self.refresh()
+
+    def refresh(self):
+        self.project_list.clear()
+        for project in self.project_service.list_projects():
+            item = QListWidgetItem(project.name)
+            item.setData(Qt.ItemDataRole.UserRole, project.id)
+            if project.description:
+                item.setToolTip(project.description)
+            self.project_list.addItem(item)
+
+    def create_project(self):
+        try:
+            project = self.project_service.create_project(
+                self.name_input.text(),
+                self.description_input.text(),
+            )
+        except (ValueError, OSError) as exc:
+            self.message_label.setText(str(exc))
+            return None
+        self.name_input.clear()
+        self.description_input.clear()
+        self.message_label.setText(f"Proyecto creado: {project.name}")
+        self.refresh()
+        self.project_selected.emit(project)
+        return project
+
+    def _select_item(self, item):
+        project_id = item.data(Qt.ItemDataRole.UserRole)
+        project = self.project_service.get_project(project_id)
+        self.project_selected.emit(project)
