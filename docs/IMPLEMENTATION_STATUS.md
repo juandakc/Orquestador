@@ -135,9 +135,9 @@ No registrar conteos de pruebas estimados ni resultados no verificados.
 
 ## 7. Documentación de continuidad
 
-- [PR #17 — contexto y guía para IAs](https://github.com/juandakc/Orquestador/pull/17)
-- Rama: `docs/project-context`.
-- Base: `phase4/desktop-shell` (PR #16).
-- Incluye `AGENTS.md`, README, requisitos, decisiones, arquitectura, estado, handoff multiagente, ADRs e instrucciones para Claude, Gemini/Antigravity y Copilot.
+- [PR #18 — contexto y guía para IAs, basado directamente en main](https://github.com/juandakc/Orquestador/pull/18)
+- Rama: `docs/ai-context-main`; base: `main`.
 - Estado: draft, abierto; no integrado a `main`.
-- CI del SHA inicial `78cb89b8a7edfc1c098dcf5ffbac9018ac23d5f3`: en ejecución al momento de esta actualización; comprobar resultado final en GitHub.
+- El PR #17 ([versión apilada sobre PR #16](https://github.com/juandakc/Orquestador/pull/17)) fue un intento anterior. El PR #18 es la vía independiente preferida para que la documentación pueda integrarse sin esperar a la cadena funcional.
+- Incluye `AGENTS.md`, README, requisitos, decisiones, arquitectura, estado, handoff multiagente, ADRs e instrucciones para Claude, Gemini/Antigravity y Copilot.
+- Verificar CI del head actual en GitHub antes de considerar validada la rama.
