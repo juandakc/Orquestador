@@ -1,7 +1,6 @@
 """Workspace para configurar, ejecutar y revisar análisis auditados."""
 
 import re
-from decimal import Decimal
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -11,7 +10,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -36,7 +34,6 @@ OPERATION_LABELS = {
     "Mínimo": MetricOperation.MIN,
     "Máximo": MetricOperation.MAX,
 }
-OPERATION_NAMES = {value: key for key, value in OPERATION_LABELS.items()}
 FILTER_OPERATOR_LABELS = {
     "Es igual a": FilterOperator.EQUALS,
     "Es diferente de": FilterOperator.NOT_EQUALS,
@@ -146,6 +143,7 @@ class AnalysisPage(QWidget):
         """Recibe exclusivamente el resultado de preparación generado en Datos."""
         self.preparation = preparation
         self.last_result = None
+        self.last_request = None
         self.result_table.clear()
         self.result_table.setRowCount(0)
         self.result_table.setColumnCount(0)
@@ -398,7 +396,8 @@ class AnalysisPage(QWidget):
             column_id = column_combo.currentData()
             if column_id is None:
                 raise ValueError(f"Selecciona una columna para el filtro {row + 1}.")
-            operator = operator_combo.currentData()
+            operator_label = operator_combo.currentText()
+            operator = FILTER_OPERATOR_LABELS.get(operator_label)
             if operator is None:
                 raise ValueError(f"Selecciona una condición válida para el filtro {row + 1}.")
             raw_value = value_input.text().strip()
@@ -431,7 +430,7 @@ class AnalysisPage(QWidget):
         self.result_table.clear()
         self.result_table.setRowCount(0)
         self.result_table.setColumnCount(0)
-        self.audit_label.setText("Auditoría: no verificada")
+        self.audit_label.setText("Auditoría: no ejecutada")
         self.coverage_label.setText("Cobertura: ejecución pendiente")
         self.warnings_label.clear()
         try:
@@ -440,6 +439,7 @@ class AnalysisPage(QWidget):
             self.status_label.setText(str(exc))
             return None
 
+        self.audit_label.setText("Auditoría: pendiente de verificación")
         self.run_button.setEnabled(False)
         self.last_request = request
         try:
