@@ -186,6 +186,9 @@ def build_stylesheet() -> str:
         padding: 10px 16px;
         font-weight: 700;
     }}
+    QPushButton#primaryButton:focus {{
+        border: 2px solid #93C5FD;
+    }}
     QPushButton#primaryButton:hover {{
         background: #1D4ED8;
     }}
