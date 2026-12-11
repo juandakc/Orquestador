@@ -5,6 +5,7 @@ from pathlib import Path
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
 from core.platform.runtime_config import RuntimeConfig
+from core.ingestion.preparation import DatasetPreparationService
 
 
 class ApplicationContextTests(unittest.TestCase):
@@ -19,6 +20,7 @@ class ApplicationContextTests(unittest.TestCase):
         self.assertIs(context.projects.database, context.database)
         self.assertIs(context.source_files.database, context.database)
         self.assertIs(context.config_store.database, context.database)
+        self.assertIsInstance(context.dataset_preparation, DatasetPreparationService)
         self.assertEqual(context.config, RuntimeConfig())
         self.assertEqual(context.database.schema_version, 3)
         self.assertTrue(self.paths.projects_dir.is_dir())
