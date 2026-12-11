@@ -6,6 +6,7 @@ from core.ingestion.dataset import Dataset
 from core.ingestion.quality import DataQualityReport
 from core.ingestion.semantic_mapping import ColumnMapping, MappingValidator
 
+from .filtering import AuditFilterEvaluator
 from .models import AuditFinding, AuditReport, AuditStatus, FindingSeverity
 from .reconciliation import AuditReconciler
 from .recomputation import AuditRecalculator
@@ -19,6 +20,7 @@ class AuditEngine:
         self._input_validator = AuditInputValidator(mapping_validator)
         self._reconciler = AuditReconciler()
         self._recalculator = AuditRecalculator()
+        self._filter_evaluator = AuditFilterEvaluator()
 
     def audit(
         self,
@@ -84,8 +86,28 @@ class AuditEngine:
             ))
             return self._report(dataset, analysis_result, findings, dataset.row_count, 0, 0)
 
+        try:
+            included_row_indexes = self._filter_evaluator.select_rows(
+                dataset,
+                mapping_by_id,
+                request.filters,
+            )
+        except (ValueError, TypeError) as exc:
+            findings.append(AuditFinding(
+                "FILTER_RECOMPUTATION_FAILED",
+                FindingSeverity.BLOCKING,
+                f"No fue posible reproducir los filtros desde la fuente: {exc}",
+            ))
+            return self._report(dataset, analysis_result, findings, dataset.row_count, 0, 0)
+
         self._input_validator.check_source_identity(dataset, analysis_result, findings)
-        self._input_validator.check_row_counts(dataset, analysis_result, findings)
+        self._input_validator.check_row_counts(
+            dataset,
+            analysis_result,
+            findings,
+            len(included_row_indexes),
+        )
+        self._input_validator.check_applied_filters(request, analysis_result, findings)
         if dataset.row_count == 0:
             findings.append(AuditFinding(
                 "EMPTY_DATASET",
@@ -120,6 +142,7 @@ class AuditEngine:
             dataset,
             request,
             column_indexes,
+            included_row_indexes,
         )
         actual_groups, grand_totals = self._reconciler.index_result_records(
             analysis_result.records,
@@ -133,6 +156,7 @@ class AuditEngine:
             actual_groups,
             grand_totals,
             findings,
+            included_row_indexes,
         )
 
         checked_records = 0
@@ -159,7 +183,7 @@ class AuditEngine:
                 dataset,
                 request,
                 total,
-                list(range(dataset.row_count)),
+                list(included_row_indexes),
                 column_indexes,
                 findings,
                 scope="total general",
