@@ -251,8 +251,13 @@ class AnalysisPage(QWidget):
         self.filter_table.setCellWidget(row, 0, column_combo)
 
         operator_combo = QComboBox()
-        operator_combo.addItems(FILTER_OPERATOR_LABELS.keys())
         self.filter_table.setCellWidget(row, 1, operator_combo)
+        column_combo.currentIndexChanged.connect(
+            lambda index, combo=column_combo: self._populate_filter_operators(
+                self._filter_row(combo), combo.currentData()
+            )
+        )
+        self._populate_filter_operators(row, None)
         self.filter_table.setCellWidget(row, 2, QLineEdit())
 
         remove_button = QPushButton("Quitar")
@@ -260,6 +265,39 @@ class AnalysisPage(QWidget):
             lambda checked=False, button=remove_button: self._remove_filter_button(button)
         )
         self.filter_table.setCellWidget(row, 3, remove_button)
+
+    def _filter_row(self, widget):
+        for row in range(self.filter_table.rowCount()):
+            if self.filter_table.cellWidget(row, 0) is widget:
+                return row
+        return -1
+
+    def _populate_filter_operators(self, row, column_id):
+        if not 0 <= row < self.filter_table.rowCount():
+            return
+        operator_combo = self.filter_table.cellWidget(row, 1)
+        operator_combo.blockSignals(True)
+        current = operator_combo.currentText()
+        operator_combo.clear()
+        if column_id is None:
+            operator_combo.addItem("Selecciona una columna", None)
+        else:
+            mapping = self._mappings[column_id]
+            supported = (
+                FILTER_OPERATOR_LABELS
+                if mapping.semantic_type in {"text", "identifier", "payment_status"}
+                else {
+                    label: operator
+                    for label, operator in FILTER_OPERATOR_LABELS.items()
+                    if operator is not FilterOperator.CONTAINS
+                }
+            )
+            for label, operator in supported.items():
+                operator_combo.addItem(label, operator)
+            index = operator_combo.findText(current)
+            if index >= 0:
+                operator_combo.setCurrentIndex(index)
+        operator_combo.blockSignals(False)
 
     def _remove_filter_button(self, button):
         for row in range(self.filter_table.rowCount()):
@@ -360,7 +398,9 @@ class AnalysisPage(QWidget):
             column_id = column_combo.currentData()
             if column_id is None:
                 raise ValueError(f"Selecciona una columna para el filtro {row + 1}.")
-            operator = FILTER_OPERATOR_LABELS[operator_combo.currentText()]
+            operator = operator_combo.currentData()
+            if operator is None:
+                raise ValueError(f"Selecciona una condición válida para el filtro {row + 1}.")
             raw_value = value_input.text().strip()
             if operator in {FilterOperator.IS_EMPTY, FilterOperator.IS_NOT_EMPTY}:
                 value = None
