@@ -44,8 +44,11 @@ class PreparationDialogTests(unittest.TestCase):
 
         self.assertEqual(self.dialog.sheet_combo.count(), 1)
         self.assertIsNone(self.dialog.preparation_result.dataset)
+        self.assertFalse(self.dialog.build_button.isEnabled())
 
         self.dialog.sheet_combo.setCurrentIndex(0)
+        self.assertIsNone(self.dialog.build_dataset())
+        self.assertIsNone(self.dialog.preparation_result.dataset)
         self.dialog.header_row_spin.setValue(1)
         self.dialog.build_dataset()
 
