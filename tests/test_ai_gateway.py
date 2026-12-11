@@ -2,6 +2,7 @@ import ast
 import json
 import unittest
 import urllib.error
+import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
