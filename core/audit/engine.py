@@ -353,8 +353,12 @@ class AuditEngine:
     @staticmethod
     def _valid_dataset_lineage(dataset: Dataset) -> bool:
         previous = 0
+        if type(dataset.header_row_number) is not int or dataset.header_row_number < 1:
+            return False
         if any(
-            not isinstance(column, DatasetColumn) or not isinstance(column.id, str)
+            not isinstance(column, DatasetColumn)
+            or not isinstance(column.id, str)
+            or type(column.position) is not int
             for column in dataset.columns
         ):
             return False
@@ -363,9 +367,20 @@ class AuditEngine:
         column_ids = [column.id for column in dataset.columns]
         if len(set(column_ids)) != len(column_ids):
             return False
+        for position, column in enumerate(dataset.columns, start=1):
+            if column.position != position:
+                return False
         for row in dataset.rows:
             number = row.source_row_number
-            if type(number) is not int or number < 1 or number <= previous:
+            if (
+                type(number) is not int
+                or number <= dataset.header_row_number
+                or number <= previous
+                or type(row.original_width) is not int
+                or row.original_width != len(row.values)
+                or type(row.is_blank) is not bool
+                or row.is_blank != all(is_empty_value(value) for value in row.values)
+            ):
                 return False
             previous = number
         return True
