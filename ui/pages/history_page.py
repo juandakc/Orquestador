@@ -231,8 +231,8 @@ class HistoryPage(QWidget):
         try:
             path = self.history_service.verify_report_path(artifact_id)
         except (HistoryIntegrityError, HistoryNotFoundError, OSError, ValueError) as exc:
-            self.status_label.setText(f"No se pudo verificar la integridad del informe: {exc}")
             self.refresh()
+            self.status_label.setText(f"No se pudo verificar la integridad del informe: {exc}")
             return False
 
         if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
