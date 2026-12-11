@@ -69,6 +69,7 @@ class DatasetPreparationServiceTests(unittest.TestCase):
 
         self.assertEqual(result.status, PreparationStatus.READY_FOR_SEMANTIC_ANALYSIS)
         self.assertTrue(result.mapping_validation.valid)
+        self.assertEqual(result.column_mappings, mappings)
         self.assertTrue(result.ready_for_semantic_analysis)
 
     def test_unconfirmed_or_incomplete_mapping_does_not_mark_dataset_ready(self):
