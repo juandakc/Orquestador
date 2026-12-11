@@ -37,7 +37,7 @@ Persistir ejecuciones de análisis y entregables finales en SQLite local, vincul
 - [x] Integrar creación, verificación y restauración confirmada en Configuración.
 - [x] Ejecutar el respaldo automático debido al iniciar la aplicación, sin bloquear la interfaz.
 - [x] Probar rollback ante un fallo durante el intercambio de archivos administrados.
-- [ ] Ejecutar suite completa en CI y confirmar el SHA actualizado del PR.
+- [x] CI aprobado en PR #24 para `e12a872ee38e419076de9eee8465ab0dcca3f84d` (2 checks; 235 pruebas).
 
 ## Risks and Mitigations
 | Riesgo | Impacto | Mitigación |
@@ -49,6 +49,13 @@ Persistir ejecuciones de análisis y entregables finales en SQLite local, vincul
 | Eliminación con historial dependiente | Alto | FK RESTRICT y eliminación autorizada futura |
 | Respaldo dañado o manipulado | Alto | Verificación de manifiesto, contenido, hashes y rutas antes de restaurar |
 | Fallo al reemplazar estado durante restauración | Alto | Copia de seguridad previa y rollback comprobado ante fallo de instalación |
+
+## Phase 4: Configuración runtime visible
+- Mostrar políticas de privacidad y seguridad como información de solo lectura.
+- Permitir editar únicamente el intervalo y la retención de respaldos, dentro de los límites de `RuntimeConfig`.
+- Persistir los cambios a través de `RuntimeConfigStore`; no permitir desactivar respaldos ni habilitar proveedores externos desde esta pantalla.
+- Evitar guardar configuración mientras una operación de respaldo está activa.
+- Probar persistencia, límites visibles y presentación de errores.
 
 ## Open Questions
 - Ninguna para la persistencia local inicial. La UI de historial y la política de eliminación se abordarán en su propia fase.

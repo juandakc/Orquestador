@@ -25,4 +25,11 @@ La UI de historial no forma parte de este primer slice de persistencia.
 - [x] Restaurar solo tras confirmación explícita y mostrar la copia de seguridad previa.
 - [x] Ejecutar el respaldo automático debido sin bloquear la interfaz.
 - [x] Verificar rollback ante fallo durante el intercambio.
-- [ ] Suite completa en CI aprobada para el SHA final del PR.
+- [x] CI aprobado en PR #24 para `e12a872ee38e419076de9eee8465ab0dcca3f84d` (2 checks; 235 pruebas).
+
+## Phase 4: Configuración runtime visible
+
+- [x] Mostrar estado de privacidad local y autorización externa sin exponer controles para habilitar transferencias.
+- [x] Editar y persistir intervalo automático y retención con límites del dominio.
+- [x] Bloquear cambios durante operaciones de respaldo y reportar errores de persistencia.
+- [ ] Publicar el PR de configuración y verificar CI en su SHA final.

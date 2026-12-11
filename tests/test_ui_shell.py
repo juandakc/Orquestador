@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import tempfile
 import time
 import unittest
@@ -129,6 +130,50 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertIn("Respaldo de seguridad creado", page.status_label.text())
         self.assertTrue(backup.path.exists())
+
+    def test_settings_page_saves_validated_backup_schedule_and_retention(self):
+        page = self.window.pages["settings"]
+        self._wait_for_backup_task(page)
+
+        self.assertEqual(page.backup_interval_input.value(), 24)
+        self.assertEqual(page.backup_retention_input.value(), 90)
+        self.assertEqual(page.backup_interval_input.minimum(), 1)
+        self.assertEqual(page.backup_interval_input.maximum(), 168)
+        self.assertEqual(page.backup_retention_input.minimum(), 1)
+        self.assertEqual(page.backup_retention_input.maximum(), 3650)
+        self.assertIn("IA externa: desactivada", page.security_summary_label.text())
+        self.assertIn(
+            "autorización por operación",
+            page.security_summary_label.text(),
+        )
+        self.assertIn("SQLite local de usuario único", page.security_summary_label.text())
+
+        page.backup_interval_input.setValue(6)
+        page.backup_retention_input.setValue(45)
+        page.save_configuration()
+
+        saved = self.context.config_store.load()
+        self.assertEqual(saved.backup_interval_hours, 6)
+        self.assertEqual(saved.backup_retention_days, 45)
+        self.assertFalse(saved.external_ai_enabled)
+        self.assertTrue(saved.require_external_approval_per_operation)
+        self.assertTrue(saved.logs_local_only)
+        self.assertIn("Configuración guardada", page.config_status_label.text())
+
+    def test_settings_page_surfaces_configuration_persistence_errors(self):
+        page = self.window.pages["settings"]
+        self._wait_for_backup_task(page)
+        page.backup_interval_input.setValue(8)
+
+        with patch.object(
+            self.context.config_store,
+            "save",
+            side_effect=sqlite3.OperationalError("database is locked"),
+        ):
+            page.save_configuration()
+
+        self.assertIn("No se pudo guardar", page.config_status_label.text())
+        self.assertNotIn("Configuración guardada", page.config_status_label.text())
 
     def test_settings_page_displays_corrupt_backup_and_disables_restoration(self):
         backup = self.context.backup_service.create_backup(reason="manual")
