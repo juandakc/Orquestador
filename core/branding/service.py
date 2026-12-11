@@ -85,11 +85,12 @@ class BrandingService:
 
     def _resolve_asset(self, relative_path: Path) -> Path:
         root = self.assets_root.resolve()
-        candidate = (root / relative_path).resolve()
+        unresolved = root / relative_path
+        if unresolved.is_symlink():
+            raise ValueError("Los activos de marca no pueden ser enlaces simbólicos.")
+        candidate = unresolved.resolve()
         if root not in candidate.parents:
             raise ValueError("El activo de marca debe permanecer dentro de la carpeta assets.")
-        if candidate.is_symlink():
-            raise ValueError("Los activos de marca no pueden ser enlaces simbólicos.")
         return candidate
 
     @staticmethod
