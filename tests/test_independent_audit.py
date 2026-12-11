@@ -261,6 +261,18 @@ class IndependentAuditEngineTests(unittest.TestCase):
         self.assertEqual(report.status, AuditStatus.FAILED)
         self.assertTrue(any(finding.code == "REQUEST_INVALID" for finding in report.findings))
 
+    def test_non_boolean_confirmation_flag_is_rejected(self):
+        mappings = (
+            replace(self.mappings[0], confirmed_by_user=1),
+            self.mappings[1],
+            self.mappings[2],
+        )
+
+        report = self.auditor.audit(self.dataset, mappings, self.request, self.analysis)
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "MAPPING_INVALID" for finding in report.findings))
+
     def test_unknown_calculation_policy_fails_audit(self):
         tampered = replace(self.analysis, calculation_policy_version="unknown-policy")
 
