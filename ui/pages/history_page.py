@@ -1,5 +1,7 @@
 """Consulta del historial persistido de análisis y entregables por proyecto."""
 
+from ui.table_style import configure_data_table
+
 import json
 
 from PySide6.QtCore import Qt, QUrl
@@ -56,6 +58,7 @@ class HistoryPage(QWidget):
 
         layout.addWidget(QLabel("Ejecuciones de análisis"))
         self.run_table = QTableWidget(0, 6)
+        configure_data_table(self.run_table)
         self.run_table.setHorizontalHeaderLabels(
             ("Fecha", "Archivo fuente", "Estado", "Auditoría", "Filas", "SHA-256")
         )
@@ -73,6 +76,7 @@ class HistoryPage(QWidget):
 
         layout.addWidget(QLabel("Informes finales"))
         self.report_table = QTableWidget(0, 4)
+        configure_data_table(self.report_table)
         self.report_table.setHorizontalHeaderLabels(
             ("Informe", "Formato", "Fecha", "Disponibilidad")
         )
