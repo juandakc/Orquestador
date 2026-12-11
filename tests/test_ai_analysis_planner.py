@@ -150,13 +150,27 @@ class AIAnalysisPlannerTests(unittest.TestCase):
             ]
         )
         mismatched_indicators = plan_payload(
+            indicators=[
+                {
+                    "name": "total_amount",
+                    "label": "Total importe",
+                    "operation": "sum",
+                    "column_id": "column_0002",
+                },
+                {
+                    "name": "average_amount",
+                    "label": "Promedio importe",
+                    "operation": "average",
+                    "column_id": "column_0002",
+                },
+            ],
             visualizations=[
                 {
                     "kind": "table",
                     "dimension_ids": ["column_0001"],
-                    "indicator_names": ["another_metric"],
+                    "indicator_names": ["total_amount"],
                 }
-            ]
+            ],
         )
 
         for payload in (mismatched_dimensions, mismatched_indicators):
