@@ -187,6 +187,22 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertIn(filename, page.file_list.item(0).toolTip())
 
+    def test_project_creation_does_not_expose_local_storage_paths(self):
+        page = self.window.pages["projects"]
+        page.name_input.setText("Proyecto de prueba")
+        marker = "PRIVATE_PATH_C_Users_analyst_projects_sqlite3"
+
+        with patch.object(
+            self.context.projects,
+            "create_project",
+            side_effect=OSError(f"cannot write {marker}"),
+        ):
+            result = page.create_project()
+
+        self.assertIsNone(result)
+        self.assertNotIn(marker, page.message_label.text())
+        self.assertIn("No se pudo crear", page.message_label.text())
+
     def test_long_project_name_remains_available_in_project_list_tooltip(self):
         name = (
             "Consolidación financiera regional de cuentas por cobrar "
