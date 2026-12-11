@@ -102,6 +102,15 @@ class DatasetPreparationServiceTests(unittest.TestCase):
         with self.assertRaises(PreparationError):
             self.service.prepare(self.source, column_mappings=mappings)
 
+    def test_invalid_mapping_objects_are_rejected_at_the_service_boundary(self):
+        with self.assertRaises(PreparationError):
+            self.service.prepare(
+                self.source,
+                selected_sheet_name="pagos",
+                header_row_number=2,
+                column_mappings=("not-a-column-mapping",),
+            )
+
     def test_header_cannot_be_selected_without_a_sheet(self):
         with self.assertRaises(PreparationError):
             self.service.prepare(self.source, header_row_number=2)
