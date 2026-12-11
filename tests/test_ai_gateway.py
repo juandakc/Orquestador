@@ -9,6 +9,7 @@ from core.ai import (
     AIInputLimitError,
     AIMessage,
     AIOutputLimitError,
+    AIProviderConfigurationError,
     AIProviderError,
     AIProviderTimeoutError,
     AIProviderUnavailableError,
