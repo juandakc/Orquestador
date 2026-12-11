@@ -64,5 +64,15 @@ Persistir ejecuciones de análisis y entregables finales en SQLite local, vincul
 - Validar respuestas JSON estructuradas y mantener prompts, respuestas y detalles de proveedor fuera de los logs.
 - Dejar agentes especializados, proveedores externos concretos y controles de configuración en UI para fases posteriores.
 
+## Phase 7: Planificación analítica asistida por IA
+- Componer `AIAnalysisPlanner` con la instancia de `AIGateway` compartida por `ApplicationContext`.
+- Enviar solo la solicitud empresarial y metadatos de origen/mappings confirmados, nunca filas ni ejemplos de datos.
+- Validar propuestas tipadas contra el catálogo central de capacidades y contratos deterministas.
+- Mostrar el catálogo disponible, las capacidades futuras no ejecutables y las funciones no soportadas.
+- Exigir revisión y aprobación explícita antes de ejecutar el flujo analítico determinista y su auditoría.
+- Mantener la ejecución manual disponible ante falta de modelo o indisponibilidad de IA.
+- Dejar períodos, comparaciones temporales, gráficos y estructuras personalizadas como propuestas bloqueadas; no afirmar que están implementadas.
+- Documentar el estado exacto de pruebas locales, compilación y CI al preparar la rama y el PR.
+
 ## Open Questions
 - Ninguna para la persistencia local inicial. La UI de historial y la política de eliminación se abordarán en su propia fase.

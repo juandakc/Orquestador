@@ -51,3 +51,20 @@ La UI de historial no forma parte de este primer slice de persistencia.
 - [x] Normalizar errores de parsing JSON y rechazar claves duplicadas y valores no finitos.
 - [ ] Migrar el runtime activo de agentes al `AIGateway`.
 - [ ] Integrar autorización externa humana y cancelable en una fase posterior.
+
+## Planificación analítica asistida por IA
+
+- [x] Añadir catálogo central de capacidades, contratos, operaciones, validaciones y estado de auditoría.
+- [x] Componer `AIAnalysisPlanner` con el Gateway compartido en `ApplicationContext`.
+- [x] Enviar solicitud y metadatos de mappings confirmados; excluir filas, valores de ejemplo, ruta y hash de origen.
+- [x] Validar referencias, operaciones, filtros tipados, fechas ISO, períodos comparativos y esquema estructurado.
+- [x] Mostrar propuesta en la UI moderna y requerir aprobación explícita para ejecutar el flujo determinista.
+- [x] Bloquear propuestas futuras y mantener análisis manual independiente de la disponibilidad de IA.
+- [x] Probar descarte de una respuesta tardía cuando cambia la solicitud.
+- [x] Aclarar que el renderizado del informe fijo no tiene auditoría independiente propia.
+- [x] Pruebas focalizadas: planificador 8/8, UI análisis 12/12, ApplicationContext 4/4 y UI shell 9/9.
+- [x] `compileall` para `app.py`, `core`, `tests` y `ui`; `git diff --check` limpio.
+- [ ] Suite completa: 278 tests; 273 aprobados, 4 omitidos por falta de privilegio para crear symlinks y 1 error de entorno en `test_symlinked_brand_asset_is_rejected` (`WinError 1314`, `tests/test_report_generation.py:120`). No es un fallo funcional del cambio; la suite no queda aprobada en este Windows.
+- [x] Revisar acoplamientos; la UI moderna usa el planificador compuesto con el Gateway y las llamadas a motores deterministas permanecen separadas.
+- [x] Publicar `phase6/ai-analysis-planning` y abrir PR borrador #33 sobre PR #32.
+- [x] GitHub Actions `Python tests` aprobó `push` y `pull_request` para SHA `28dbdb7911c0447d64cbbcf93dd47bd939ebf155` (runs 48830838777 y 48830900506).

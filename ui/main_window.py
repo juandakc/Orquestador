@@ -180,7 +180,10 @@ class MainWindow(QMainWindow):
                 self.context.source_files,
                 self.context.dataset_preparation,
             ),
-            "analysis": AnalysisPage(self.context.analysis_workflow),
+            "analysis": AnalysisPage(
+                self.context.analysis_workflow,
+                ai_planner=self.context.ai_analysis_planner,
+            ),
             "reports": ReportsPage(
                 self.context.business_intelligence,
                 self.context.report_generator,
@@ -367,6 +370,14 @@ class MainWindow(QMainWindow):
                 self,
                 "Operación de respaldos en curso",
                 "Espera a que termine la operación de respaldos antes de cerrar.",
+            )
+            event.ignore()
+            return
+        if self.pages["analysis"].planning_in_progress:
+            QMessageBox.information(
+                self,
+                "Plan de análisis en curso",
+                "Espera a que termine la solicitud al Gateway antes de cerrar.",
             )
             event.ignore()
             return

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
+    QLineEdit,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -117,6 +118,14 @@ class BackupsPage(QWidget):
         config_heading = QLabel("Programación y retención")
         config_heading.setObjectName("sectionTitle")
         config_form = QFormLayout()
+        self.ai_model_input = QLineEdit(self.runtime_config.ai_model)
+        self.ai_model_input.setPlaceholderText("Nombre de un modelo Ollama ya descargado")
+        config_form.addRow("Modelo local de IA", self.ai_model_input)
+        ai_model_help = QLabel(
+            "Se usa solo para propuestas de análisis. Una configuración de IA externa no autoriza transferencias."
+        )
+        ai_model_help.setWordWrap(True)
+        config_form.addRow("", ai_model_help)
         self.backup_interval_input = QSpinBox()
         self.backup_interval_input.setRange(1, 168)
         self.backup_interval_input.setValue(
@@ -220,6 +229,7 @@ class BackupsPage(QWidget):
             current = self.config_store.load()
             updated = replace(
                 current,
+                ai_model=self.ai_model_input.text().strip(),
                 backup_interval_hours=self.backup_interval_input.value(),
                 backup_retention_days=self.backup_retention_input.value(),
             )

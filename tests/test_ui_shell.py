@@ -137,6 +137,7 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertEqual(page.backup_interval_input.value(), 24)
         self.assertEqual(page.backup_retention_input.value(), 90)
+        self.assertEqual(page.ai_model_input.text(), "")
         self.assertEqual(page.backup_interval_input.minimum(), 1)
         self.assertEqual(page.backup_interval_input.maximum(), 168)
         self.assertEqual(page.backup_retention_input.minimum(), 1)
@@ -150,11 +151,13 @@ class DesktopShellTests(unittest.TestCase):
 
         page.backup_interval_input.setValue(6)
         page.backup_retention_input.setValue(45)
+        page.ai_model_input.setText("qwen2.5:7b")
         page.save_configuration()
 
         saved = self.context.config_store.load()
         self.assertEqual(saved.backup_interval_hours, 6)
         self.assertEqual(saved.backup_retention_days, 45)
+        self.assertEqual(saved.ai_model, "qwen2.5:7b")
         self.assertFalse(saved.external_ai_enabled)
         self.assertTrue(saved.require_external_approval_per_operation)
         self.assertTrue(saved.logs_local_only)

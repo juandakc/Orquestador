@@ -53,3 +53,45 @@ The result of the deep audit is maintained in
 [AI_GATEWAY_AUDIT.md](AI_GATEWAY_AUDIT.md). It records the active agent runtime
 integration gap and the parser/configuration boundary findings corrected after
 the audit.
+
+## AI-assisted analysis planning
+
+The modern Analysis workspace now uses `AIAnalysisPlanner`, composed with the
+same `AIGateway` instance in `ApplicationContext`. The planner proposes a
+strictly typed `AIAnalysisPlan`; it does not calculate metrics, run filters,
+write reports, or change application data. A user must review and approve an
+executable proposal before it is converted to the existing `AnalysisRequest`
+and passed to `AnalysisWorkflow`. The analytics engine and independent audit
+remain deterministic and unchanged. Manual analysis remains available when AI
+is unavailable or not configured.
+
+The Gateway receives the business request plus bounded source metadata:
+confirmed column IDs, labels, semantic mappings, aggregate profile counts,
+source format, and catalogued capabilities. It does not receive source rows,
+example values, the source path, or source hash. The user's business request is
+still prompt content and should not include information they do not want sent
+to the configured provider. External calls remain disabled unless a real
+per-operation authorizer approves the exact transfer; no external provider or
+consent UI is registered in the current application.
+
+The capability catalog is the source of truth for execution status, contracts,
+validation requirements, supported operations, and independent-audit status.
+Grouping, basic aggregations, typed filters, grand totals, table visualization,
+and fixed report structure are available. Period grouping, temporal
+comparisons, charts, and custom report structures can be proposed but are
+blocked from execution. Multiple-dataset joins are unsupported. A fixed
+structure report consumes reportable BI data, but its rendered artifact does
+not have a separate independent audit of its own.
+
+The planner rejects unknown or duplicate keys, unknown column references,
+unsupported operations, mismatched semantic types, invalid ISO dates, and
+references omitted from the selected columns. Temporal comparisons require a
+date column and two explicit complete periods. Ambiguities should be returned
+as clarification questions, which prevent approval. The model cannot enable a
+blocked capability, execute code, or access files, the database, or the
+operating system.
+
+The local model name is selected in Settings through `RuntimeConfig.ai_model`;
+there is no automatic model discovery. Ollama requests use the existing bounded
+local transport. Cancellation is cooperative and cannot interrupt an HTTP
+request already blocked in the current Ollama transport.
