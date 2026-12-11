@@ -7,11 +7,13 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -51,7 +53,23 @@ class PreparationDialog(QDialog):
         self._sheet_metadata = {}
 
         self.setWindowTitle(f"Preparar datos · {source_file.original_name}")
+        self.setMinimumSize(760, 560)
         self.resize(980, 720)
+
+        outer_layout = QVBoxLayout(self)
+        self.scroll_area = QScrollArea(self)
+        self.scroll_area.setObjectName("preparationScroll")
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.scroll_area.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setSpacing(12)
 
         self.status_label = QLabel("Inspecciona el archivo para revisar sus hojas.")
         self.status_label.setWordWrap(True)
@@ -82,8 +100,6 @@ class PreparationDialog(QDialog):
         self.validate_button.setEnabled(False)
         self.close_button = QPushButton("Cerrar")
 
-        layout = QVBoxLayout(self)
-        layout.setSpacing(12)
         layout.addWidget(QLabel("1. Inspección de la fuente"))
         layout.addWidget(self.status_label)
         layout.addWidget(self.inspect_button)
@@ -102,11 +118,14 @@ class PreparationDialog(QDialog):
         layout.addWidget(QLabel("3. Significado de las columnas"))
         layout.addWidget(self.mapping_table, 2)
 
+        self.scroll_area.setWidget(content)
+        outer_layout.addWidget(self.scroll_area, 1)
+
         actions = QHBoxLayout()
         actions.addWidget(self.validate_button)
         actions.addStretch(1)
         actions.addWidget(self.close_button)
-        layout.addLayout(actions)
+        outer_layout.addLayout(actions)
 
         self.inspect_button.clicked.connect(self.inspect_source)
         self.sheet_combo.currentIndexChanged.connect(self._on_sheet_changed)
