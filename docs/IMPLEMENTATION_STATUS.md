@@ -120,3 +120,12 @@ Cada PR debe actualizar:
 - Pruebas reales ejecutadas.
 - Próxima tarea concreta.
 No registrar conteos de pruebas estimados ni resultados no verificados.
+
+## 7. Documentación de continuidad
+
+- [PR #17 — contexto y guía para IAs](https://github.com/juandakc/Orquestador/pull/17)
+- Rama: `docs/project-context`.
+- Base: `phase4/desktop-shell` (PR #16).
+- Incluye `AGENTS.md`, README, requisitos, decisiones, arquitectura, estado, handoff multiagente, ADRs e instrucciones para Claude, Gemini/Antigravity y Copilot.
+- Estado: draft, abierto; no integrado a `main`.
+- CI del SHA inicial `78cb89b8a7edfc1c098dcf5ffbac9018ac23d5f3`: en ejecución al momento de esta actualización; comprobar resultado final en GitHub.
