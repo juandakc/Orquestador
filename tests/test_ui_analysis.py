@@ -1,7 +1,6 @@
 import os
 import tempfile
 import unittest
-from decimal import Decimal
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -56,6 +55,7 @@ class AnalysisPageTests(unittest.TestCase):
         self.assertEqual(self.page.group_combo.currentData(), "column_0001")
         self.assertEqual(self.page.metric_table.rowCount(), 1)
 
+        self.page.grand_total_check.setChecked(True)
         self.page.run_analysis()
 
         self.assertEqual(self.page.last_result.status, WorkflowStatus.COMPLETED)
@@ -70,8 +70,7 @@ class AnalysisPageTests(unittest.TestCase):
         self.page.run_analysis()
         self.assertIsNotNone(self.page.last_result)
 
-        self.page.metric_table.cellWidget(0, 2).setCurrentText("Suma")
-        self.page.metric_table.cellWidget(0, 1).setCurrentIndex(0)
+        self.page.metric_table.cellWidget(0, 0).setText("   ")
         self.page.run_analysis()
 
         self.assertIsNone(self.page.last_result)
