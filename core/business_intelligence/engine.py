@@ -106,6 +106,7 @@ class BusinessIntelligenceEngine:
         result = BusinessIntelligenceResult(
             source_sha256=analysis.source_sha256,
             audit_status=audit.status,
+            audit_report=audit,
             total_row_count=analysis.total_row_count,
             included_row_count=analysis.included_row_count,
             excluded_row_count=analysis.excluded_row_count,
