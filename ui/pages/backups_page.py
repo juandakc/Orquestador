@@ -1,5 +1,7 @@
 """Gestión de respaldos locales mediante el servicio de plataforma."""
 
+from ui.table_style import configure_data_table
+
 import logging
 import sqlite3
 from dataclasses import replace
@@ -169,6 +171,7 @@ class BackupsPage(QWidget):
         layout.addLayout(toolbar)
 
         self.backup_table = QTableWidget(0, 5)
+        configure_data_table(self.backup_table)
         self.backup_table.setHorizontalHeaderLabels(
             ("Fecha", "Tamaño", "Motivo", "Integridad", "Archivo")
         )
