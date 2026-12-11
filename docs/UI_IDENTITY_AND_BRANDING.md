@@ -1,0 +1,57 @@
+# Identidad visual de Orquestador y branding de clientes
+
+## Decisión
+
+Orquestador mantiene una identidad visual propia, independiente de las empresas cuyos datos analiza. El branding corporativo de un cliente solo se aplica a los entregables que se generan para ese cliente.
+
+Esta separación es una regla arquitectónica, no una preferencia de presentación.
+
+## Identidad del producto
+
+La aplicación de escritorio PySide6 utiliza su propio sistema de diseño centralizado en `ui/theme.py`. Este sistema define la paleta, tipografía de interfaz, jerarquía, superficies, navegación, estados y componentes visuales de Orquestador.
+
+La ventana principal y sus elementos de navegación no deben:
+- Cargar el logo, los colores, las tipografías o las plantillas de un cliente.
+- Depender de `BrandProfile`, `BrandStyle` o de la configuración de branding de un proyecto.
+- Cambiar su apariencia al cambiar la empresa o el perfil corporativo seleccionado.
+
+La identidad del producto debe ser sobria, clara, accesible y consistente. La inspiración Apple Design se interpreta como principios de claridad, respuesta inmediata, control del usuario, consistencia espacial y simplicidad; no como copia literal de componentes ni como adopción de tecnologías web.
+
+## Branding de clientes
+
+El módulo `core.branding` administra perfiles corporativos y activos utilizados por los generadores de informes. Cada perfil puede definir logo, plantilla, colores, tipografías y ajustes autorizados por tipo de entregable.
+
+El perfil inicial de Marina Vital es un caso de cliente, no la identidad de Orquestador. Sus activos y estilos solo deben aparecer en los informes y documentos generados bajo ese perfil.
+
+Cambiar de perfil corporativo puede cambiar:
+- Logo y encabezados del entregable.
+- Tipografías, colores y estilos del documento.
+- Plantillas y formatos de salida.
+- Personalizaciones permitidas por tipo de informe.
+
+Cambiar de perfil corporativo no puede cambiar:
+- Tema, logo o navegación de la aplicación.
+- Tipografía y componentes de la interfaz.
+- Distribución de ventanas o comportamiento de los controles.
+
+## Criterios de diseño de interfaz
+
+La interfaz se implementa en PySide6 y debe:
+- Adaptarse al redimensionamiento de la ventana y al escalado DPI.
+- Mantener jerarquía visual clara y consistencia entre pantallas.
+- Aplicar proximidad, similitud, continuidad, figura-fondo y agrupación Gestalt para reducir esfuerzo cognitivo.
+- Priorizar contenido y acciones relevantes, evitando textos decorativos o redundantes.
+- Dar respuesta inmediata y estados visibles de carga, éxito, advertencia y error.
+- Mantener navegación predecible, controles accesibles y tamaños de interacción adecuados.
+- Usar movimiento solo cuando explique una transición o ayude a orientar; respetar la preferencia de movimiento reducido cuando esté disponible.
+- Resistir datos largos, vacíos, extremos y tablas con muchas filas sin perder legibilidad ni acceso a acciones.
+
+## Uso de las skills del repositorio
+
+Las guías de `ui/skills/` son referencias de diseño y revisión, no una autorización para cambiar la arquitectura aprobada. Deben adaptarse a una aplicación de escritorio PySide6. No se incorporan React, CSS, frameworks web, Swift ni dependencias móviles por seguir ejemplos de esas guías.
+
+Las skills `apple-design`, `emil-design-eng`, `break-ui` y `prototype` orientan, respectivamente, los principios de interacción y claridad, el pulido visual, las pruebas con datos extremos y la exploración aislada de variantes. Los prototipos no se promueven a producción sin revisión.
+
+## Regla de aceptación
+
+Una prueba de separación debe demostrar que la interfaz conserva su tema e identidad de Orquestador independientemente del perfil corporativo, mientras que el generador de informes sigue recibiendo el perfil de cliente configurado.
