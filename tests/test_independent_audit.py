@@ -160,6 +160,20 @@ class IndependentAuditEngineTests(unittest.TestCase):
         self.assertEqual(report.status, AuditStatus.FAILED)
         self.assertTrue(any(finding.code == "GROUP_DIMENSION_MISMATCH" for finding in report.findings))
 
+    def test_tampered_grand_total_value_fails_independent_recomputation(self):
+        total = self.analysis.records[-1]
+        metric = replace(total.metrics[0], value=Decimal("1"))
+        tampered_total = replace(total, metrics=(metric, total.metrics[1]))
+        tampered = replace(
+            self.analysis,
+            records=(*self.analysis.records[:-1], tampered_total),
+        )
+
+        report = self.auditor.audit(self.dataset, self.mappings, self.request, tampered)
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "METRIC_VALUE_MISMATCH" for finding in report.findings))
+
     def test_missing_grand_total_fails_audit(self):
         tampered = replace(self.analysis, records=self.analysis.records[:-1])
 
