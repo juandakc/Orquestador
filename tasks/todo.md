@@ -66,4 +66,5 @@ La UI de historial no forma parte de este primer slice de persistencia.
 - [x] `compileall` para `app.py`, `core`, `tests` y `ui`; `git diff --check` limpio.
 - [ ] Suite completa: 278 tests; 273 aprobados, 4 omitidos por falta de privilegio para crear symlinks y 1 error de entorno en `test_symlinked_brand_asset_is_rejected` (`WinError 1314`, `tests/test_report_generation.py:120`). No es un fallo funcional del cambio; la suite no queda aprobada en este Windows.
 - [x] Revisar acoplamientos; la UI moderna usa el planificador compuesto con el Gateway y las llamadas a motores deterministas permanecen separadas.
-- [ ] Publicar la rama/PR borrador apilado sobre PR #32 y verificar Actions en el SHA final.
+- [x] Publicar `phase6/ai-analysis-planning` y abrir PR borrador #33 sobre PR #32.
+- [x] GitHub Actions `Python tests` aprobó `push` y `pull_request` para SHA `28dbdb7911c0447d64cbbcf93dd47bd939ebf155` (runs 48830838777 y 48830900506).
