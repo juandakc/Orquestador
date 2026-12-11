@@ -21,6 +21,7 @@ class ReportPreview:
     path: Path
     source_sha256: str
     data_fingerprint: str
+    preview_sha256: str
     brand_profile_id: str
     brand_version: str
     draft: bool = True
