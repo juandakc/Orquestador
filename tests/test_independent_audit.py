@@ -194,6 +194,44 @@ class IndependentAuditEngineTests(unittest.TestCase):
         self.assertEqual(report.status, AuditStatus.FAILED)
         self.assertTrue(any(finding.code == "MAPPING_INVALID" for finding in report.findings))
 
+    def test_malformed_row_lineage_fails_without_raising(self):
+        first = self.analysis.records[0]
+        tampered_record = replace(first, source_row_numbers=([2],))
+        tampered = replace(
+            self.analysis,
+            records=(tampered_record, *self.analysis.records[1:]),
+        )
+
+        report = self.auditor.audit(self.dataset, self.mappings, self.request, tampered)
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "ROW_LINEAGE_STRUCTURE_INVALID" for finding in report.findings))
+
+    def test_malformed_dimension_pairs_fail_without_raising(self):
+        first = self.analysis.records[0]
+        tampered_record = replace(first, dimensions=(("column_0001",),))
+        tampered = replace(
+            self.analysis,
+            records=(tampered_record, *self.analysis.records[1:]),
+        )
+
+        report = self.auditor.audit(self.dataset, self.mappings, self.request, tampered)
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "GROUP_DIMENSION_MISMATCH" for finding in report.findings))
+
+    def test_malformed_mapping_column_id_fails_without_raising(self):
+        mappings = (
+            ColumnMapping(["column_0001"], "region", "text", "dimension", True),
+            self.mappings[1],
+            self.mappings[2],
+        )
+
+        report = self.auditor.audit(self.dataset, mappings, self.request, self.analysis)
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "MAPPING_INVALID" for finding in report.findings))
+
     def test_unknown_calculation_policy_fails_audit(self):
         tampered = replace(self.analysis, calculation_policy_version="unknown-policy")
 
