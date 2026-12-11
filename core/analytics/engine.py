@@ -103,6 +103,7 @@ class AnalysisEngine:
                 row_indexes,
                 column_indexes,
                 numeric_values,
+                mapping_by_id,
                 warnings,
             )
             records.append(record)
@@ -115,6 +116,7 @@ class AnalysisEngine:
                 list(included_row_indexes),
                 column_indexes,
                 numeric_values,
+                mapping_by_id,
                 warnings,
                 is_grand_total=True,
             )
@@ -316,6 +318,7 @@ class AnalysisEngine:
         row_indexes: list[int],
         column_indexes: dict[str, int],
         numeric_values: dict[str, tuple[Decimal | None, ...]],
+        mappings: dict[str, ColumnMapping],
         warnings: list[str],
         *,
         is_grand_total: bool = False,
@@ -372,6 +375,12 @@ class AnalysisEngine:
                     value=value,
                     non_null_count=non_null_count,
                     null_count=null_count,
+                    currency=(
+                        mappings[metric.column_id].currency
+                        if metric.operation is not MetricOperation.COUNT
+                        and mappings[metric.column_id].semantic_type == "currency"
+                        else None
+                    ),
                 )
             )
 
