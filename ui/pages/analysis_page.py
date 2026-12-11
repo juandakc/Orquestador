@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (
 
 from core.analytics.models import (
     AnalysisRequest,
+    FilterCondition,
+    FilterOperator,
     MetricDefinition,
     MetricOperation,
 )
@@ -35,6 +37,13 @@ OPERATION_LABELS = {
     "Máximo": MetricOperation.MAX,
 }
 OPERATION_NAMES = {value: key for key, value in OPERATION_LABELS.items()}
+FILTER_OPERATOR_LABELS = {
+    "Es igual a": FilterOperator.EQUALS,
+    "Es diferente de": FilterOperator.NOT_EQUALS,
+    "Contiene": FilterOperator.CONTAINS,
+    "Está vacío": FilterOperator.IS_EMPTY,
+    "No está vacío": FilterOperator.IS_NOT_EMPTY,
+}
 
 
 class AnalysisPage(QWidget):
@@ -90,6 +99,19 @@ class AnalysisPage(QWidget):
         self.metric_table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.metric_table)
 
+        filter_heading = QHBoxLayout()
+        filter_heading.addWidget(QLabel("Filtros"))
+        filter_heading.addStretch(1)
+        self.add_filter_button = QPushButton("Agregar filtro")
+        filter_heading.addWidget(self.add_filter_button)
+        layout.addLayout(filter_heading)
+        self.filter_table = QTableWidget(0, 4)
+        self.filter_table.setHorizontalHeaderLabels(
+            ("Columna", "Condición", "Valor", "Acción")
+        )
+        self.filter_table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(self.filter_table)
+
         self.run_button = QPushButton("Ejecutar análisis y auditoría")
         self.run_button.setObjectName("primaryButton")
         self.run_button.setEnabled(False)
@@ -116,6 +138,7 @@ class AnalysisPage(QWidget):
         layout.addWidget(self.warnings_label)
 
         self.add_metric_button.clicked.connect(self.add_metric)
+        self.add_filter_button.clicked.connect(self.add_filter)
         self.run_button.clicked.connect(self.run_analysis)
         self.group_combo.currentIndexChanged.connect(self._update_grand_total_state)
 
@@ -130,6 +153,7 @@ class AnalysisPage(QWidget):
         self.coverage_label.setText("Cobertura: sin ejecución")
         self.audit_label.setText("Auditoría: no ejecutada")
         self.metric_table.setRowCount(0)
+        self.filter_table.setRowCount(0)
         self.group_combo.clear()
         self.group_combo.addItem("Sin agrupación", None)
         self._mappings = {}
@@ -208,6 +232,41 @@ class AnalysisPage(QWidget):
                 return row
         return -1
 
+    def add_filter(self):
+        if self.preparation is None or self.preparation.dataset is None:
+            return
+        row = self.filter_table.rowCount()
+        self.filter_table.insertRow(row)
+
+        column_combo = QComboBox()
+        column_combo.addItem("Seleccionar columna", None)
+        for mapping in self.preparation.column_mappings:
+            if mapping.role == "ignore":
+                continue
+            column = self._columns[mapping.column_id]
+            column_combo.addItem(
+                f"{mapping.semantic_name} · {column.display_label}",
+                mapping.column_id,
+            )
+        self.filter_table.setCellWidget(row, 0, column_combo)
+
+        operator_combo = QComboBox()
+        operator_combo.addItems(FILTER_OPERATOR_LABELS.keys())
+        self.filter_table.setCellWidget(row, 1, operator_combo)
+        self.filter_table.setCellWidget(row, 2, QLineEdit())
+
+        remove_button = QPushButton("Quitar")
+        remove_button.clicked.connect(
+            lambda checked=False, button=remove_button: self._remove_filter_button(button)
+        )
+        self.filter_table.setCellWidget(row, 3, remove_button)
+
+    def _remove_filter_button(self, button):
+        for row in range(self.filter_table.rowCount()):
+            if self.filter_table.cellWidget(row, 3) is button:
+                self.filter_table.removeRow(row)
+                return
+
     def _remove_metric_button(self, button):
         for row in range(self.metric_table.rowCount()):
             if self.metric_table.cellWidget(row, 3) is button:
@@ -264,6 +323,7 @@ class AnalysisPage(QWidget):
         if self.preparation is None:
             raise ValueError("Primero debes preparar y confirmar un dataset.")
         metrics = []
+        metric_names = set()
         for row in range(self.metric_table.rowCount()):
             label_input = self.metric_table.cellWidget(row, 0)
             column_combo = self.metric_table.cellWidget(row, 1)
@@ -273,6 +333,10 @@ class AnalysisPage(QWidget):
                 raise ValueError(f"La métrica de la fila {row + 1} necesita un nombre.")
             operation = OPERATION_LABELS[operation_combo.currentText()]
             column_id = column_combo.currentData()
+            metric_name = self._metric_name(label, row)
+            if metric_name in metric_names:
+                raise ValueError("Cada métrica debe tener un nombre diferente.")
+            metric_names.add(metric_name)
             if operation is not MetricOperation.COUNT and column_id is None:
                 raise ValueError(
                     f"La operación {operation_combo.currentText()} requiere una columna numérica "
@@ -280,7 +344,7 @@ class AnalysisPage(QWidget):
                 )
             metrics.append(
                 MetricDefinition(
-                    name=self._metric_name(label, row),
+                    name=metric_name,
                     label=label,
                     operation=operation,
                     column_id=column_id,
@@ -288,11 +352,37 @@ class AnalysisPage(QWidget):
             )
         if not metrics:
             raise ValueError("Agrega al menos una métrica para ejecutar el análisis.")
+        filters = []
+        for row in range(self.filter_table.rowCount()):
+            column_combo = self.filter_table.cellWidget(row, 0)
+            operator_combo = self.filter_table.cellWidget(row, 1)
+            value_input = self.filter_table.cellWidget(row, 2)
+            column_id = column_combo.currentData()
+            if column_id is None:
+                raise ValueError(f"Selecciona una columna para el filtro {row + 1}.")
+            operator = FILTER_OPERATOR_LABELS[operator_combo.currentText()]
+            raw_value = value_input.text().strip()
+            if operator in {FilterOperator.IS_EMPTY, FilterOperator.IS_NOT_EMPTY}:
+                value = None
+            elif not raw_value:
+                raise ValueError(f"El filtro {row + 1} necesita un valor.")
+            else:
+                mapping = self._mappings[column_id]
+                if mapping.semantic_type == "boolean":
+                    normalized = raw_value.casefold()
+                    if normalized not in {"true", "false"}:
+                        raise ValueError("Los filtros booleanos requieren true o false.")
+                    value = normalized == "true"
+                else:
+                    value = raw_value
+            filters.append(FilterCondition(column_id, operator, value))
+
         group_id = self.group_combo.currentData()
         return AnalysisRequest(
             group_by=(group_id,) if group_id else (),
             metrics=tuple(metrics),
             include_grand_total=self.grand_total_check.isChecked(),
+            filters=tuple(filters),
         )
 
     def run_analysis(self):
@@ -370,7 +460,11 @@ class AnalysisPage(QWidget):
                 self.result_table.setItem(
                     row_index,
                     column_index,
-                    QTableWidgetItem(str(dimensions.get(group_id, "Total general"))),
+                    QTableWidgetItem(
+                        "Total general"
+                        if record.is_grand_total
+                        else str(dimensions.get(group_id, ""))
+                    ),
                 )
                 column_index += 1
             for metric in record.metrics:
