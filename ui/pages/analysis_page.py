@@ -47,6 +47,7 @@ class AnalysisPage(QWidget):
     """Configura métricas y agrupación; nunca expone como verificado un resultado no auditado."""
 
     analysis_completed = Signal(object)
+    analysis_attempted = Signal(object, object)
 
     def __init__(self, analysis_workflow, parent=None):
         super().__init__(parent)
@@ -448,6 +449,7 @@ class AnalysisPage(QWidget):
         self.last_request = request
         try:
             result = self.analysis_workflow.execute(self.preparation, request)
+            self.analysis_attempted.emit(result, request)
         except Exception as exc:
             self.status_label.setText(f"No se pudo completar el análisis: {exc}")
             self.run_button.setEnabled(True)

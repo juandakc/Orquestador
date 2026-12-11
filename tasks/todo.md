@@ -7,3 +7,12 @@
 - [ ] Next — Integración UI de análisis/informes e implementación de Historial.
 
 La UI de historial no forma parte de este primer slice de persistencia.
+
+
+## Phase 2: Integración de interfaz
+
+- [x] Registrar análisis completados y no reportables.
+- [x] Registrar informes después de aprobación explícita.
+- [x] Consultar historial por proyecto.
+- [x] Verificar SHA-256 antes de abrir entregables.
+- [x] CI completo: 219 pruebas aprobadas.

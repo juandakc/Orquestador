@@ -1,6 +1,6 @@
 """Revisión BI y ciclo de vista previa/aprobación de informes."""
 
-from PySide6.QtCore import QUrl, Qt
+from PySide6.QtCore import QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -36,6 +36,8 @@ REPORT_FORMATS = {
 
 class ReportsPage(QWidget):
     """Solo genera informes desde BI verificado y exige abrir/revisar el borrador."""
+
+    report_finalized = Signal(object)
 
     def __init__(self, business_intelligence_engine, report_generator, parent=None):
         super().__init__(parent)
@@ -348,6 +350,7 @@ class ReportsPage(QWidget):
             f"Identidad corporativa: {artifact.brand_profile_id} · v{artifact.brand_version}"
         )
         self.status_label.setText("Informe final generado con aprobación explícita.")
+        self.report_finalized.emit(artifact)
         return artifact
 
     def open_artifact(self):

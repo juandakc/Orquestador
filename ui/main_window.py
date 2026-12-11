@@ -14,7 +14,14 @@ from PySide6.QtWidgets import (
 )
 
 from core.branding.service import BrandStyle
+from core.platform.work_history import (
+    HistoryConflictError,
+    HistoryIntegrityError,
+    HistoryNotFoundError,
+    HistoryValidationError,
+)
 from ui.pages.files_page import FilesPage
+from ui.pages.history_page import HistoryPage
 from ui.pages.analysis_page import AnalysisPage
 from ui.pages.home_page import HomePage
 from ui.pages.placeholder_page import PlaceholderPage
@@ -50,6 +57,7 @@ class MainWindow(QMainWindow):
         self.context = context
         self.current_project = None
         self.current_source_file = None
+        self.current_analysis_run_id = None
         self.current_page = "home"
         self.setWindowTitle("Orquestador | Análisis empresarial")
         self.resize(1480, 900)
@@ -176,10 +184,7 @@ class MainWindow(QMainWindow):
                 self.context.business_intelligence,
                 self.context.report_generator,
             ),
-            "history": PlaceholderPage(
-                "Historial",
-                "Consulta de ejecuciones, auditorías y entregables anteriores.",
-            ),
+            "history": HistoryPage(self.context.work_history),
             "settings": PlaceholderPage(
                 "Configuración",
                 "Administración local de privacidad, proveedores, respaldos e identidad corporativa.",
@@ -234,6 +239,8 @@ class MainWindow(QMainWindow):
         self.pages["data"].source_file_selected.connect(self._on_source_file_selected)
         self.pages["data"].preparation_completed.connect(self._on_preparation_completed)
         self.pages["analysis"].analysis_completed.connect(self._on_analysis_completed)
+        self.pages["analysis"].analysis_attempted.connect(self._on_analysis_attempted)
+        self.pages["reports"].report_finalized.connect(self._on_report_finalized)
 
     def navigate(self, page_key: str):
         if page_key not in self.pages:
@@ -249,6 +256,8 @@ class MainWindow(QMainWindow):
     def _on_project_selected(self, project):
         self.current_project = project
         self.current_source_file = None
+        self.current_analysis_run_id = None
+        self.pages["history"].set_project(project)
         self.pages["analysis"].set_preparation(None)
         self.pages["reports"].set_workflow_result(None)
         self.context_audit.setText("Auditoría: no ejecutada")
@@ -265,6 +274,7 @@ class MainWindow(QMainWindow):
 
     def _on_source_file_selected(self, source_file):
         self.current_source_file = source_file
+        self.current_analysis_run_id = None
         self.context_source.setText(source_file.original_name)
         self.context_status.setText("Estado: archivo registrado y protegido")
         self.pages["analysis"].set_preparation(None)
@@ -280,8 +290,60 @@ class MainWindow(QMainWindow):
     def _on_analysis_completed(self, workflow_result):
         self.pages["reports"].set_workflow_result(workflow_result)
         if workflow_result is None:
+            self.current_analysis_run_id = None
             self.context_audit.setText("Auditoría: no ejecutada")
         elif workflow_result.reportable:
             self.context_audit.setText("Auditoría: verificada")
         else:
             self.context_audit.setText("Auditoría: no verificada")
+
+    def _on_analysis_attempted(self, workflow_result, request):
+        if self.current_project is None or self.current_source_file is None:
+            self.context_status.setText(
+                "No se pudo guardar la ejecución: falta proyecto o archivo fuente."
+            )
+            return
+        try:
+            run = self.context.work_history.record_analysis_run(
+                self.current_project.id,
+                self.current_source_file.id,
+                workflow_result,
+                request,
+            )
+        except (HistoryValidationError, OSError, ValueError) as exc:
+            self.current_analysis_run_id = None
+            self.context_status.setText(f"No se pudo guardar el historial: {exc}")
+            return
+        self.current_analysis_run_id = run.id
+        self.pages["history"].refresh()
+        self.context_status.setText(
+            "Ejecución guardada en el historial."
+            if run.reportable
+            else "Ejecución guardada; el resultado no quedó verificado."
+        )
+
+    def _on_report_finalized(self, artifact):
+        if self.current_analysis_run_id is None:
+            self.context_status.setText(
+                "El informe se generó, pero no se encontró una ejecución histórica asociada."
+            )
+            return
+        try:
+            self.context.work_history.record_report_artifact(
+                self.current_analysis_run_id,
+                artifact,
+            )
+        except (
+            HistoryConflictError,
+            HistoryIntegrityError,
+            HistoryNotFoundError,
+            HistoryValidationError,
+            OSError,
+            ValueError,
+        ) as exc:
+            self.context_status.setText(
+                f"El informe se generó, pero no se pudo registrar en el historial: {exc}"
+            )
+            return
+        self.pages["history"].refresh()
+        self.context_status.setText("Informe final guardado en el historial del proyecto.")
