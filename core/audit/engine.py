@@ -391,7 +391,7 @@ class AuditEngine:
     @classmethod
     def _expected_groups(cls, dataset, request, column_indexes):
         if not request.group_by:
-            return {(): ((), list(range(dataset.row_count))}
+            return {(): ((), list(range(dataset.row_count)))}
         groups = {}
         for row_index, row in enumerate(dataset.rows):
             dimensions = tuple(
