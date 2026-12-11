@@ -15,7 +15,7 @@ from core.business_intelligence.models import (
     InsightKind,
 )
 from core.branding.service import BrandProfile, BrandStyle, BrandingService
-from core.reports.generator import (
+from core.reporting.generator import (
     ReportApprovalRequiredError,
     ReportFormat,
     ReportGenerationError,
