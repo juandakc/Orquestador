@@ -317,6 +317,8 @@ class MainWindow(QMainWindow):
 
     def _on_project_selected(self, project):
         self.current_project = project
+        if project is not None:
+            self.pages["projects"].name_input.clear()
         self.current_preparation = None
         self.current_workflow_result = None
         self.current_source_file = None
@@ -455,9 +457,7 @@ class MainWindow(QMainWindow):
             self.continue_button.setText("Continuar")
         elif self.current_page == "data":
             ready = self.current_source_file is not None
-            self.continue_button.setText(
-                "Continuar" if self.current_preparation is not None else "Revisar información"
-            )
+            self.continue_button.setText("Continuar")
         elif self.current_page == "analysis":
             ready = bool(
                 self.current_workflow_result is not None
