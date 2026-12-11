@@ -58,6 +58,7 @@ class MetricResult:
     value: Decimal | int | None
     non_null_count: int
     null_count: int
+    currency: str | None = None
 
 
 @dataclass(frozen=True)
