@@ -15,15 +15,15 @@ Persistir ejecuciones de análisis y entregables finales en SQLite local, vincul
 ## Task List
 
 ### Phase 1: Persistencia y contratos
-- [ ] Task 1: Añadir migración SQLite para ejecuciones y artefactos.
-- [ ] Task 2: Implementar WorkHistoryService con validación de relaciones, hashes, serialización exacta y consultas.
-- [ ] Task 3: Probar persistencia, reinicio, integridad referencial, rutas inseguras e idempotencia de artefactos.
+- [x] Task 1: Añadir migración SQLite para ejecuciones y artefactos.
+- [x] Task 2: Implementar WorkHistoryService con validación de relaciones, hashes, serialización exacta y consultas.
+- [x] Task 3: Probar persistencia, reinicio, integridad referencial, rutas inseguras e idempotencia de artefactos.
 
 ### Checkpoint: Persistencia
-- [ ] Migraciones anteriores siguen funcionando.
-- [ ] La suite completa pasa.
-- [ ] Ningún archivo fuente se modifica.
-- [ ] Los artefactos no pueden registrarse fuera del directorio administrado.
+- [x] Migraciones anteriores siguen funcionando.
+- [x] La suite completa pasa.
+- [x] Ningún archivo fuente se modifica.
+- [x] Los artefactos no pueden registrarse fuera del directorio administrado.
 
 ### Phase 2: Integración de interfaz (siguiente PR)
 - [ ] Registrar ejecuciones desde el workspace de Análisis.
