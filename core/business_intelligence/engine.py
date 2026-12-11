@@ -66,6 +66,7 @@ class BusinessIntelligenceEngine:
                     title=metric.label,
                     metric_name=metric.name,
                     metric_operation=metric.operation,
+                    currency=metric.currency,
                     value=metric.value,
                     dimensions=record.dimensions,
                     source_row_numbers=record.source_row_numbers,
