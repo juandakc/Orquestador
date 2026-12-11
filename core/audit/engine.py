@@ -355,11 +355,6 @@ class AuditEngine:
                     "El hallazgo de calidad no tiene severidad.",
                 ))
                 continue
-            severity = (
-                quality_finding.severity.casefold()
-                if isinstance(quality_finding.severity, str)
-                else None
-            )
             severity = {
                 "blocking": FindingSeverity.BLOCKING,
                 "error": FindingSeverity.BLOCKING,
@@ -373,32 +368,14 @@ class AuditEngine:
                 "_",
                 str(quality_finding.code).upper(),
             ).strip("_") or "UNKNOWN"
-            row_numbers = (
-                quality_finding.row_numbers
-                if isinstance(quality_finding.row_numbers, tuple)
-                and all(type(number) is int and number > 0 for number in quality_finding.row_numbers)
-                else ()
-            )
-            evidence = (
-                quality_finding.evidence
-                if isinstance(quality_finding.evidence, tuple)
-                and all(isinstance(item, str) for item in quality_finding.evidence)
-                else ()
-            )
+            row_numbers = quality_finding.row_numbers
+            evidence = quality_finding.evidence
             findings.append(AuditFinding(
                 code=f"DATA_QUALITY_{normalized_code}",
                 severity=severity,
-                message=(
-                    quality_finding.message
-                    if isinstance(quality_finding.message, str)
-                    else str(quality_finding.message)
-                ),
+                message=quality_finding.message,
                 affected_row_numbers=row_numbers,
-                column_id=(
-                    quality_finding.column_id
-                    if isinstance(quality_finding.column_id, str)
-                    else None
-                ),
+                column_id=quality_finding.column_id,
                 evidence=evidence,
             ))
 
