@@ -46,7 +46,7 @@ class PreparationDialog(QDialog):
         self.preparation_service = preparation_service
         self.source_file_service = source_file_service
         self.source_file = source_file
-        self.result = None
+        self.preparation_result = None
         self._sheet_metadata = {}
 
         self.setWindowTitle(f"Preparar datos · {source_file.original_name}")
@@ -116,7 +116,7 @@ class PreparationDialog(QDialog):
         """Lee la fuente administrada y muestra hojas/candidatos sin elegirlos."""
         try:
             path = self.source_file_service.path_for(self.source_file)
-            self.result = self.preparation_service.prepare(
+            self.preparation_result = self.preparation_service.prepare(
                 path,
                 expected_sha256=self.source_file.sha256,
                 source_display_name=self.source_file.original_name,
@@ -128,7 +128,7 @@ class PreparationDialog(QDialog):
         self.sheet_combo.blockSignals(True)
         self.sheet_combo.clear()
         self._sheet_metadata.clear()
-        for sheet in self.result.sheets:
+        for sheet in self.preparation_result.sheets:
             self._sheet_metadata[sheet.name] = sheet
             self.sheet_combo.addItem(
                 f"{sheet.name} · {sheet.row_count} filas · {sheet.column_count} columnas",
@@ -138,7 +138,7 @@ class PreparationDialog(QDialog):
         self.sheet_combo.blockSignals(False)
         self.header_row_spin.setValue(0)
         self.header_row_spin.setMaximum(
-            max((sheet.row_count for sheet in self.result.sheets), default=1)
+            max((sheet.row_count for sheet in self.preparation_result.sheets), default=1)
         )
         self.build_button.setEnabled(False)
         self.validate_button.setEnabled(False)
@@ -146,10 +146,10 @@ class PreparationDialog(QDialog):
         self.profile_label.setText("Selecciona una hoja y una fila de encabezado.")
         self.quality_list.clear()
         self.status_label.setText(
-            f"Archivo inspeccionado: {self.result.source_name}. "
+            f"Archivo inspeccionado: {self.preparation_result.source_name}. "
             "La hoja y el encabezado requieren confirmación."
         )
-        return self.result
+        return self.preparation_result
 
     def _on_sheet_changed(self, index):
         sheet_name = self.sheet_combo.itemData(index) if index >= 0 else None
@@ -188,7 +188,7 @@ class PreparationDialog(QDialog):
 
         try:
             path = self.source_file_service.path_for(self.source_file)
-            self.result = self.preparation_service.prepare(
+            self.preparation_result = self.preparation_service.prepare(
                 path,
                 selected_sheet_name=sheet_name,
                 header_row_number=header_row,
@@ -199,16 +199,16 @@ class PreparationDialog(QDialog):
             self.status_label.setText(f"No se pudo construir el dataset: {exc}")
             return None
 
-        if self.result.dataset is None:
+        if self.preparation_result.dataset is None:
             self.status_label.setText(
                 "No se construyó el dataset. Revisa la hoja y la fila seleccionadas."
             )
-            return self.result
+            return self.preparation_result
 
         self.profile_label.setText(
-            f"{self.result.dataset.row_count} filas · "
-            f"{len(self.result.dataset.columns)} columnas · "
-            f"{self.result.dataset.blank_row_count} filas vacías conservadas · "
+            f"{self.preparation_result.dataset.row_count} filas · "
+            f"{len(self.preparation_result.dataset.columns)} columnas · "
+            f"{self.preparation_result.dataset.blank_row_count} filas vacías conservadas · "
             f"Hoja: {sheet_name} · Encabezado: {header_row}"
         )
         self._show_quality_findings()
@@ -217,13 +217,13 @@ class PreparationDialog(QDialog):
         self.status_label.setText(
             "Dataset construido. Revisa el perfil y asigna el significado de cada columna."
         )
-        return self.result
+        return self.preparation_result
 
     def _show_quality_findings(self):
         self.quality_list.clear()
-        for warning in self.result.warnings:
+        for warning in self.preparation_result.warnings:
             self.quality_list.addItem(f"Advertencia: {warning}")
-        report = self.result.quality_report
+        report = self.preparation_result.quality_report
         if report is not None:
             for finding in report.findings:
                 rows = (
@@ -255,8 +255,8 @@ class PreparationDialog(QDialog):
         }.get(dominant_type, "unknown")
 
     def _build_mapping_table(self):
-        dataset = self.result.dataset
-        profiles = {profile.column_id: profile for profile in self.result.profile.columns}
+        dataset = self.preparation_result.dataset
+        profiles = {profile.column_id: profile for profile in self.preparation_result.profile.columns}
         self.mapping_table.setRowCount(len(dataset.columns))
         for row, column in enumerate(dataset.columns):
             profile = profiles[column.id]
@@ -285,12 +285,12 @@ class PreparationDialog(QDialog):
 
     def validate_mappings(self):
         """Valida mappings únicamente cuando cada decisión fue confirmada."""
-        if self.result is None or self.result.dataset is None:
+        if self.preparation_result is None or self.preparation_result.dataset is None:
             self.status_label.setText("Primero debes construir el dataset.")
             return None
 
         mappings = []
-        for row, column in enumerate(self.result.dataset.columns):
+        for row, column in enumerate(self.preparation_result.dataset.columns):
             name_input = self.mapping_table.cellWidget(row, 1)
             type_combo = self.mapping_table.cellWidget(row, 2)
             role_combo = self.mapping_table.cellWidget(row, 3)
@@ -317,10 +317,10 @@ class PreparationDialog(QDialog):
 
         try:
             path = self.source_file_service.path_for(self.source_file)
-            self.result = self.preparation_service.prepare(
+            self.preparation_result = self.preparation_service.prepare(
                 path,
-                selected_sheet_name=self.result.selected_sheet_name,
-                header_row_number=self.result.header_row_number,
+                selected_sheet_name=self.preparation_result.selected_sheet_name,
+                header_row_number=self.preparation_result.header_row_number,
                 column_mappings=tuple(mappings),
                 expected_sha256=self.source_file.sha256,
                 source_display_name=self.source_file.original_name,
@@ -329,14 +329,14 @@ class PreparationDialog(QDialog):
             self.status_label.setText(f"No se pudieron validar los mappings: {exc}")
             return None
 
-        validation = self.result.mapping_validation
+        validation = self.preparation_result.mapping_validation
         self.quality_list.clear()
         if validation is not None:
             for error in validation.errors:
                 self.quality_list.addItem(f"Error: {error}")
             for warning in validation.warnings:
                 self.quality_list.addItem(f"Advertencia: {warning}")
-        if self.result.status is PreparationStatus.READY_FOR_SEMANTIC_ANALYSIS:
+        if self.preparation_result.status is PreparationStatus.READY_FOR_SEMANTIC_ANALYSIS:
             self.status_label.setText(
                 "Preparación completada. Los mappings fueron confirmados y validados."
             )
@@ -344,4 +344,4 @@ class PreparationDialog(QDialog):
             self.status_label.setText(
                 "La preparación no está lista. Corrige los errores y vuelve a confirmar."
             )
-        return self.result
+        return self.preparation_result
