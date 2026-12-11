@@ -95,10 +95,11 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(12, 18, 12, 18)
         layout.setSpacing(8)
 
-        product_identity = QLabel("ORQUESTADOR")
-        product_identity.setObjectName("productIdentity")
-        product_identity.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(product_identity)
+        self.product_identity = QLabel("ORQUESTADOR")
+        self.product_identity.setObjectName("productIdentity")
+        self.product_identity.setAccessibleName("Orquestador")
+        self.product_identity.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.product_identity)
         separator = QFrame()
         separator.setFrameShape(QFrame.Shape.HLine)
         separator.setStyleSheet("color: #E5E7EB;")
@@ -130,10 +131,10 @@ class MainWindow(QMainWindow):
             layout.addWidget(button)
         layout.addStretch(1)
 
-        footer = QLabel("Análisis con evidencia")
-        footer.setStyleSheet("color: #6B7280; padding: 8px;")
-        footer.setAlignment(Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(footer)
+        self.sidebar_footer = QLabel("Análisis con evidencia")
+        self.sidebar_footer.setStyleSheet("color: #6B7280; padding: 8px;")
+        self.sidebar_footer.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.sidebar_footer)
         return sidebar
 
     def _build_workspace(self):
@@ -373,6 +374,11 @@ class MainWindow(QMainWindow):
 
         self.context_panel.setVisible(show_context)
         self.sidebar.setFixedWidth(76 if compact_navigation else 238)
+        self.product_identity.setText("O" if compact_navigation else "ORQUESTADOR")
+        self.product_identity.setToolTip(
+            "Orquestador" if compact_navigation else ""
+        )
+        self.sidebar_footer.setVisible(not compact_navigation)
         self.project_summary.setVisible(width >= 980)
         self.project_summary.setToolTip(self.project_summary.text())
 
