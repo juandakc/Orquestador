@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from core.branding.service import BrandStyle
 from ui.pages.files_page import FilesPage
+from ui.pages.analysis_page import AnalysisPage
 from ui.pages.home_page import HomePage
 from ui.pages.placeholder_page import PlaceholderPage
 from ui.pages.projects_page import ProjectsPage
@@ -169,10 +170,7 @@ class MainWindow(QMainWindow):
                 self.context.source_files,
                 self.context.dataset_preparation,
             ),
-            "analysis": PlaceholderPage(
-                "Análisis",
-                "Aquí configurarás agrupaciones, métricas y filtros antes de ejecutar el análisis auditado.",
-            ),
+            "analysis": AnalysisPage(self.context.analysis_workflow),
             "reports": PlaceholderPage(
                 "Informes",
                 "Los informes estarán disponibles después de completar un análisis y aprobar su vista previa.",
@@ -233,6 +231,7 @@ class MainWindow(QMainWindow):
     def _connect_pages(self):
         self.pages["projects"].project_selected.connect(self._on_project_selected)
         self.pages["data"].source_file_selected.connect(self._on_source_file_selected)
+        self.pages["data"].preparation_completed.connect(self._on_preparation_completed)
 
     def navigate(self, page_key: str):
         if page_key not in self.pages:
@@ -248,6 +247,8 @@ class MainWindow(QMainWindow):
     def _on_project_selected(self, project):
         self.current_project = project
         self.current_source_file = None
+        self.pages["analysis"].set_preparation(None)
+        self.context_audit.setText("Auditoría: no ejecutada")
         self.pages["data"].set_project(project)
         self.pages["home"].refresh(project)
         self.context_project.setText(project.name if project else "Sin proyecto")
@@ -263,3 +264,10 @@ class MainWindow(QMainWindow):
         self.current_source_file = source_file
         self.context_source.setText(source_file.original_name)
         self.context_status.setText("Estado: archivo registrado y protegido")
+        self.pages["analysis"].set_preparation(None)
+        self.context_audit.setText("Auditoría: no ejecutada")
+
+    def _on_preparation_completed(self, preparation):
+        self.pages["analysis"].set_preparation(preparation)
+        self.context_status.setText("Estado: dataset preparado y mappings confirmados")
+        self.context_audit.setText("Auditoría: pendiente de ejecutar")
