@@ -43,14 +43,14 @@ class PreparationDialogTests(unittest.TestCase):
         self.dialog.inspect_source()
 
         self.assertEqual(self.dialog.sheet_combo.count(), 1)
-        self.assertIsNone(self.dialog.result.dataset)
+        self.assertIsNone(self.dialog.preparation_result.dataset)
 
         self.dialog.sheet_combo.setCurrentIndex(0)
         self.dialog.header_row_spin.setValue(1)
         self.dialog.build_dataset()
 
-        self.assertEqual(self.dialog.result.status.value, "mapping_required")
-        self.assertEqual(self.dialog.result.dataset.row_count, 2)
+        self.assertEqual(self.dialog.preparation_result.status.value, "mapping_required")
+        self.assertEqual(self.dialog.preparation_result.dataset.row_count, 2)
         self.assertIn("2 filas", self.dialog.profile_label.text())
         self.assertEqual(self.dialog.mapping_table.rowCount(), 2)
 
@@ -61,8 +61,8 @@ class PreparationDialogTests(unittest.TestCase):
         self.dialog.build_dataset()
 
         self.dialog.validate_mappings()
-        self.assertEqual(self.dialog.result.status.value, "mapping_invalid")
-        self.assertFalse(self.dialog.result.ready_for_semantic_analysis)
+        self.assertEqual(self.dialog.preparation_result.status.value, "mapping_invalid")
+        self.assertFalse(self.dialog.preparation_result.ready_for_semantic_analysis)
 
         for row in range(self.dialog.mapping_table.rowCount()):
             checkbox = self.dialog.mapping_table.cellWidget(row, 5)
@@ -70,10 +70,10 @@ class PreparationDialogTests(unittest.TestCase):
             checkbox.setChecked(True)
 
         self.dialog.validate_mappings()
-        self.assertTrue(self.dialog.result.ready_for_semantic_analysis)
-        self.assertEqual(self.dialog.result.status.value, "ready_for_semantic_analysis")
-        self.assertEqual(self.dialog.result.column_mappings[0].semantic_name, "estado_de_pago")
-        self.assertEqual(self.dialog.result.column_mappings[1].semantic_name, "importe")
+        self.assertTrue(self.dialog.preparation_result.ready_for_semantic_analysis)
+        self.assertEqual(self.dialog.preparation_result.status.value, "ready_for_semantic_analysis")
+        self.assertEqual(self.dialog.preparation_result.column_mappings[0].semantic_name, "estado_de_pago")
+        self.assertEqual(self.dialog.preparation_result.column_mappings[1].semantic_name, "importe")
 
     def test_currency_mapping_requires_an_explicit_iso_currency(self):
         self.dialog.inspect_source()
@@ -94,8 +94,8 @@ class PreparationDialogTests(unittest.TestCase):
 
         self.dialog.validate_mappings()
 
-        self.assertTrue(self.dialog.result.ready_for_semantic_analysis)
-        self.assertEqual(self.dialog.result.column_mappings[1].currency, "COP")
+        self.assertTrue(self.dialog.preparation_result.ready_for_semantic_analysis)
+        self.assertEqual(self.dialog.preparation_result.column_mappings[1].currency, "COP")
 
 
 if __name__ == "__main__":
