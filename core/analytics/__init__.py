@@ -15,6 +15,8 @@ from .models import (
     MetricDefinition,
     MetricOperation,
     MetricResult,
+    FilterCondition,
+    FilterOperator,
 )
 
 __all__ = [
@@ -24,6 +26,9 @@ __all__ = [
     "AnalysisRequestError",
     "AnalysisResult",
     "AnalyticsError",
+    "FilterCondition",
+    "FilterEvaluationError",
+    "FilterOperator",
     "DatasetIntegrityError",
     "MappingValidationError",
     "MetricDefinition",
