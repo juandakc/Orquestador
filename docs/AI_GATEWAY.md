@@ -1,0 +1,49 @@
+# AI Gateway — Foundation
+
+## Scope
+
+`core/ai/` provides provider-neutral request and response contracts, a central
+gateway, and a local Ollama adapter. `ApplicationContext` composes the gateway
+with the persisted runtime configuration. This foundation does not add
+specialized agents, an agent orchestrator, external provider implementations,
+or AI settings controls in the desktop UI.
+
+The existing agent runtime is not migrated in this phase. Its provider calls
+remain separate until a later integration task.
+
+## Provider and configuration boundary
+
+`RuntimeConfig.ai_provider_id` selects a registered provider and
+`RuntimeConfig.ai_model` selects its model. Version-1 configuration is upgraded
+to version 2 with `ollama` selected and no model preselected. The Ollama adapter
+connects only to `127.0.0.1`, disables proxy use, and bounds request/response
+sizes and request timeout.
+
+External providers are disabled by default. Enabling them in configuration is
+not sufficient to send data: every external call also requires an injected
+`ExternalAuthorizer`. It receives a new `ExternalTransfer` for each operation,
+including the provider, purpose, exact message data, model, and a data digest.
+Approvals are not stored or reused. No external provider is registered by the
+application composition yet.
+
+## Validation and privacy
+
+Structured requests require a caller-supplied typed parser. The Gateway accepts
+only a JSON object, rejects duplicate keys and non-finite constants, and fails
+the operation when the parser rejects the schema. Model output remains
+untrusted data; the Gateway does not execute output or expose file, database,
+configuration, or system-command tools.
+
+Logs contain only an operation ID, provider ID, and error type. Prompts,
+responses, model identifiers, transfer descriptors, and provider exception
+details are not logged. Input and output limits reject oversized content
+without truncation.
+
+Cancellation is cooperative: it is checked before dispatch and after the
+provider returns, and providers receive the cancellation token. The current
+blocking Ollama HTTP transport cannot interrupt an in-flight generation; its
+socket timeout bounds that wait.
+
+The Gateway is not imported by analytics modules. Deterministic calculations,
+independent audit, and reportability are unchanged. Integration with agents and
+the desktop consent UI is a follow-up phase.

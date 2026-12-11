@@ -57,5 +57,12 @@ Persistir ejecuciones de análisis y entregables finales en SQLite local, vincul
 - Evitar guardar configuración mientras una operación de respaldo está activa.
 - Probar persistencia, límites visibles y presentación de errores.
 
+## Phase 6: AI Gateway foundation
+- Definir contratos tipados, proveedores intercambiables, límites, cancelación cooperativa y errores controlados.
+- Integrar Ollama local mediante `ApplicationContext`; mantener análisis y auditoría desacoplados.
+- Exigir autorización no reutilizable por operación antes de cualquier transferencia externa.
+- Validar respuestas JSON estructuradas y mantener prompts, respuestas y detalles de proveedor fuera de los logs.
+- Dejar agentes especializados, proveedores externos concretos y controles de configuración en UI para fases posteriores.
+
 ## Open Questions
 - Ninguna para la persistencia local inicial. La UI de historial y la política de eliminación se abordarán en su propia fase.

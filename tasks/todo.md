@@ -33,3 +33,11 @@ La UI de historial no forma parte de este primer slice de persistencia.
 - [x] Editar y persistir intervalo automático y retención con límites del dominio.
 - [x] Bloquear cambios durante operaciones de respaldo y reportar errores de persistencia.
 - [ ] Publicar el PR de configuración y verificar CI en su SHA final.
+
+## Phase 6: AI Gateway foundation
+
+- [x] Añadir contratos tipados, selección por configuración y adaptador local Ollama.
+- [x] Requerir autorización externa por operación y validar respuestas estructuradas.
+- [x] Integrar el Gateway en `ApplicationContext` sin acoplar analytics.
+- [x] Probar límites, errores, timeout, cancelación y ausencia de datos sensibles en logs.
+- [ ] Ejecutar suite completa, revisión final, publicar rama y verificar CI para el SHA final.
