@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from .preparation_dialog import PreparationDialog
+from ui.error_messages import safe_error_message
 
 
 SUPPORTED_EXTENSIONS = frozenset({".csv", ".xlsx", ".xlsm"})
@@ -129,7 +130,14 @@ class FilesPage(QWidget):
         try:
             self.import_source_file(Path(path))
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "No se pudo importar", str(exc))
+            QMessageBox.warning(
+                self,
+                "No se pudo importar",
+                safe_error_message(
+                    exc,
+                    "No se pudo leer el archivo. Verifica que exista y tengas permisos de acceso.",
+                ),
+            )
 
     def _select_item(self, item):
         source_file_id = item.data(Qt.ItemDataRole.UserRole)
