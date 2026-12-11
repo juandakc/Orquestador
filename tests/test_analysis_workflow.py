@@ -81,6 +81,25 @@ class AnalysisWorkflowTests(unittest.TestCase):
         self.assertEqual(result.status, WorkflowStatus.PREPARATION_REQUIRED)
         self.assertFalse(result.reportable)
 
+    def test_workflow_blocks_unconfirmed_mapping(self):
+        self.write_source()
+        invalid_mappings = (
+            replace(self.mappings[0], confirmed_by_user=False),
+            self.mappings[1],
+        )
+        preparation = self.service.prepare(
+            self.source,
+            selected_sheet_name="pagos",
+            header_row_number=1,
+            column_mappings=invalid_mappings,
+        )
+
+        result = self.workflow.execute(preparation, self.request)
+
+        self.assertEqual(preparation.status, PreparationStatus.MAPPING_INVALID)
+        self.assertEqual(result.status, WorkflowStatus.PREPARATION_REQUIRED)
+        self.assertFalse(result.reportable)
+
     def test_analysis_failure_never_produces_a_reportable_result(self):
         self.write_source(("100.50", "no válido", "50.25"))
         preparation = self.prepare()
