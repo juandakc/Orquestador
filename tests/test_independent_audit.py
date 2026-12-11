@@ -11,6 +11,7 @@ from core.analytics.engine import (
 from core.audit.engine import AuditEngine
 from core.audit.models import AuditStatus
 from core.ingestion.dataset import Dataset, DatasetColumn, DatasetRow
+from core.ingestion.quality import DataQualityFinding, DataQualityReport
 from core.ingestion.semantic_mapping import ColumnMapping
 
 
@@ -77,6 +78,54 @@ class IndependentAuditEngineTests(unittest.TestCase):
 
         self.assertEqual(report.status, AuditStatus.PASSED_WITH_WARNINGS)
         self.assertTrue(any(finding.code == "METRIC_NO_VALUES" for finding in report.findings))
+
+    def test_data_quality_report_findings_are_included_in_audit(self):
+        quality_report = DataQualityReport(
+            source_name="pagos.csv",
+            sheet_name="pagos",
+            row_count=4,
+            blank_row_count=0,
+            findings=(
+                DataQualityFinding(
+                    code="mixed_types",
+                    severity="warning",
+                    message="La columna Importe contiene tipos mixtos.",
+                    column_id="column_0002",
+                    row_numbers=(3,),
+                ),
+            ),
+        )
+
+        report = self.auditor.audit(
+            self.dataset,
+            self.mappings,
+            self.request,
+            self.analysis,
+            quality_report=quality_report,
+        )
+
+        self.assertEqual(report.status, AuditStatus.PASSED_WITH_WARNINGS)
+        self.assertTrue(any(finding.code == "DATA_QUALITY_MIXED_TYPES" for finding in report.findings))
+
+    def test_data_quality_report_from_another_source_fails_audit(self):
+        quality_report = DataQualityReport(
+            source_name="otro.csv",
+            sheet_name="pagos",
+            row_count=4,
+            blank_row_count=0,
+            findings=(),
+        )
+
+        report = self.auditor.audit(
+            self.dataset,
+            self.mappings,
+            self.request,
+            self.analysis,
+            quality_report=quality_report,
+        )
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "QUALITY_REPORT_SOURCE_MISMATCH" for finding in report.findings))
 
     def test_dataset_quality_warnings_produce_passed_with_warnings(self):
         dataset = replace(self.dataset, warnings=("Se detectó una fila irregular.",))
