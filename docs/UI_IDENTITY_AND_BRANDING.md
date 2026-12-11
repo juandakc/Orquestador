@@ -62,6 +62,8 @@ Estos puntos son el primer nivel de adaptación del shell, no una certificación
 
 Las guías de `ui/skills/` son referencias de diseño y revisión, no una autorización para cambiar la arquitectura aprobada. Deben adaptarse a una aplicación de escritorio PySide6. No se incorporan React, CSS, frameworks web, Swift ni dependencias móviles por seguir ejemplos de esas guías.
 
+En el repositorio, esas guías están actualmente en la rama `chore/ui-skills`, bajo `ui/skills/`; todavía no forman parte de esta rama de implementación. Se consultan como material de referencia sin asumir que ya están integradas en el código que se entrega. La integración de sus archivos al historial principal requiere una decisión separada y debe conservar sus avisos de licencia.
+
 Las skills `apple-design`, `emil-design-eng`, `break-ui` y `prototype` orientan, respectivamente, los principios de interacción y claridad, el pulido visual, las pruebas con datos extremos y la exploración aislada de variantes. Los prototipos no se promueven a producción sin revisión.
 
 ## Regla de aceptación
