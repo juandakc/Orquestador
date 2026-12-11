@@ -105,6 +105,15 @@ Actualizar:
 - riesgos conocidos.
 La siguiente IA debe poder continuar desde esos datos sin reconstruir el historial conversacional.
 
+### Último estado verificado
+
+- PR #24 sigue abierto como borrador en `phase5/backup-restore`, basado en `phase5/history-workspace`.
+- Head verificado: `e12a872ee38e419076de9eee8465ab0dcca3f84d`; sus dos checks de GitHub Actions finalizaron exitosamente.
+- Incluye la página de respaldos, operaciones en segundo plano, verificación, restauración con confirmación y rollback del servicio.
+- PRs #22 y #23 también siguen abiertos como borradores; sus checks actuales reportan éxito.
+- No integrar ni modificar `main`. La auditoría de SPEC-01–SPEC-14 está en `IMPLEMENTATION_STATUS.md`; Gateway/orquestación modular y eliminación controlada siguen pendientes.
+- El checkout Windows de esta sesión no encuentra Python en PATH, por lo que las validaciones locales deben repetirse en un entorno con Python; los checks CI del SHA arriba sí están verificados.
+
 ## 7. Definición de “terminado”
 
 Una tarea no está terminada hasta que:

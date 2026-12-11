@@ -49,7 +49,9 @@ La IA puede ayudar a entender preguntas, sugerir mappings y redactar explicacion
 - `projects.py`: proyectos.
 - `source_files.py`: registro, copia administrada, hash, versiones y metadatos.
 - `runtime_config.py`: configuración local y controles.
-- Futuro: backup/restore, historial y eliminación controlada.
+- `work_history.py`: historial persistente de análisis y entregables aprobados.
+- `backups.py`: snapshots locales, hashes, verificación, retención y restauración protegida (PR #24, aún abierto).
+- Pendiente: eliminación controlada de proyectos/fuentes con confirmación y comprobación de dependencias.
 
 SQLite es local y centralizada en modo single. No introducir un servidor de base de datos ni multiusuario en V1 sin aprobación.
 
