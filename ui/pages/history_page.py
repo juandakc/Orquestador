@@ -1,7 +1,5 @@
 """Consulta del historial persistido de análisis y entregables por proyecto."""
 
-from ui.table_style import configure_data_table
-
 import json
 
 from PySide6.QtCore import Qt, QUrl
@@ -21,6 +19,7 @@ from core.platform.work_history import (
     HistoryNotFoundError,
     HistoryValidationError,
 )
+from ui.table_style import configure_data_table
 
 
 class HistoryPage(QWidget):
