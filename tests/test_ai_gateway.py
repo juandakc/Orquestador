@@ -313,7 +313,7 @@ class AIGatewayTests(unittest.TestCase):
 
         self.assertNotIn(marker, str(raised.exception))
         self.assertNotIn(marker, "\n".join(captured.output))
-        self.assertIn("RuntimeError", "\n".join(captured.output))
+        self.assertIn("AIProviderError", "\n".join(captured.output))
 
     def test_unexpected_authorizer_exception_fails_closed_without_details(self):
         marker = "PRIVATE_AUTHORIZATION_DETAIL"
