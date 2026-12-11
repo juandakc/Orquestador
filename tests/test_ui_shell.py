@@ -173,6 +173,33 @@ class DesktopShellTests(unittest.TestCase):
         self.assertEqual(page.file_list.count(), 1)
         self.assertEqual(self.window.current_source_file.id, registered.id)
 
+    def test_long_source_file_name_remains_available_in_its_tooltip(self):
+        project = self.context.projects.create_project("Fuentes")
+        filename = (
+            "Informe_financiero_consolidado_cuentas_por_cobrar_y_pagar_"
+            "cierre_anual_2026_version_final.csv"
+        )
+        source = Path(self.temp_dir.name) / filename
+        source.write_text("Estado,Importe\\nPagadas,100\\n", encoding="utf-8")
+        page = self.window.pages["data"]
+        page.set_project(project)
+        page.import_source_file(source)
+
+        self.assertIn(filename, page.file_list.item(0).toolTip())
+
+    def test_long_project_name_remains_available_in_project_list_tooltip(self):
+        name = (
+            "Consolidación financiera regional de cuentas por cobrar "
+            "y conciliación intercompañías del cierre anual 2026"
+        )
+        page = self.window.pages["projects"]
+        page.name_input.setText(name)
+        project = page.create_project()
+
+        item = page.project_list.item(0)
+        self.assertEqual(item.text(), name)
+        self.assertIn(name, item.toolTip())
+
     def test_data_page_has_an_explicit_empty_state_without_project(self):
         page = self.window.pages["data"]
         page.set_project(None)
