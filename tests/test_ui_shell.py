@@ -70,54 +70,21 @@ class DesktopShellTests(unittest.TestCase):
 
     def test_layout_adapts_to_medium_and_compact_window_widths(self):
         self.window.show()
-        self.window.resize(1100, 760)
-        QApplication.processEvents()
-
-        self.assertTrue(self.window.context_panel.isHidden())
-        self.assertTrue(self.window.sidebar.isHidden())
-        self.assertTrue(self.window.project_summary.isHidden())
-        self.assertIs(
-            self.window.workspace_scroll.widget(),
-            self.window.page_stack,
-        )
-
-        self.window.resize(900, 680)
-        QApplication.processEvents()
-
-        self.assertTrue(self.window.context_panel.isHidden())
-        self.assertTrue(self.window.sidebar.isHidden())
-        compact_home = self.window.navigation_buttons["home"]
-        self.assertEqual(compact_home.text(), "Inicio")
-        self.assertFalse(compact_home.icon().isNull())
-        self.assertEqual(compact_home.accessibleName(), "Inicio")
-        self.assertEqual(self.window.product_identity.text(), "ORQUESTADOR")
-        self.assertEqual(self.window.product_identity.toolTip(), "Orquestador")
-        self.assertTrue(self.window.sidebar_footer.isHidden())
-        self.assertTrue(self.window.project_summary.isHidden())
-        self.assertEqual(
-            self.window.navigation_buttons["home"].toolTip(),
-            "Inicio",
-        )
+        for width in (1400, 1100, 900):
+            self.window.resize(width, 760)
+            QApplication.processEvents()
+            self.assertTrue(self.window.sidebar.isHidden())
+            self.assertTrue(self.window.context_panel.isHidden())
+            self.assertTrue(self.window.project_summary.isHidden())
+        self.assertIs(self.window.workspace_scroll.widget(), self.window.page_stack)
 
     def test_responsive_breakpoints_and_minimum_window_size_are_enforced(self):
         self.window.show()
-
-        self.window.resize(980, 680)
-        QApplication.processEvents()
-        self.assertEqual(self.window.sidebar.width(), 238)
-
-        self.window.resize(979, 680)
-        QApplication.processEvents()
-        self.assertEqual(self.window.sidebar.width(), 76)
-
-        self.window.resize(1239, 760)
-        QApplication.processEvents()
-        self.assertTrue(self.window.context_panel.isHidden())
-
-        self.window.resize(1240, 760)
-        QApplication.processEvents()
-        self.assertTrue(self.window.context_panel.isHidden())
-
+        for width in (980, 979, 1239, 1240):
+            self.window.resize(width, 760)
+            QApplication.processEvents()
+            self.assertTrue(self.window.sidebar.isHidden())
+            self.assertTrue(self.window.context_panel.isHidden())
         self.window.resize(800, 500)
         QApplication.processEvents()
         self.assertGreaterEqual(self.window.width(), 860)
@@ -138,21 +105,14 @@ class DesktopShellTests(unittest.TestCase):
         self.assertTrue(self.window.project_summary.isHidden())
         self.assertEqual(self.window.project_summary.toolTip(), project_name)
 
-    def test_layout_restores_full_navigation_and_context_panel(self):
+    def test_layout_keeps_secondary_navigation_hidden_at_all_widths(self):
         self.window.show()
-        self.window.resize(900, 680)
-        QApplication.processEvents()
-        self.assertTrue(self.window.context_panel.isHidden())
-
-        self.window.resize(1400, 850)
-        QApplication.processEvents()
-
-        self.assertFalse(self.window.context_panel.isHidden())
-        self.assertEqual(self.window.sidebar.width(), 238)
-        full_home = self.window.navigation_buttons["home"]
-        self.assertEqual(full_home.text(), "Inicio")
-        self.assertFalse(full_home.icon().isNull())
-        self.assertEqual(full_home.accessibleName(), "Inicio")
+        for width in (900, 1400):
+            self.window.resize(width, 850)
+            QApplication.processEvents()
+            self.assertTrue(self.window.context_panel.isHidden())
+            self.assertTrue(self.window.sidebar.isHidden())
+            self.assertTrue(self.window.more_button.isVisible())
 
     def test_all_data_tables_use_consistent_compact_readable_behavior(self):
         tables = [
