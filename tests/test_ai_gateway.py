@@ -146,6 +146,24 @@ class AIGatewayTests(unittest.TestCase):
         with self.assertRaises(AIProviderResponseError):
             provider.list_models()
 
+    def test_ollama_provider_enforces_catalog_size_limit(self):
+        provider = OllamaProvider(
+            transport=FakeCatalogTransport(b" " * (64 * 1024 + 1))
+        )
+
+        with self.assertRaises(AIOutputLimitError):
+            provider.list_models()
+
+    def test_ollama_provider_rejects_duplicate_catalog_keys(self):
+        provider = OllamaProvider(
+            transport=FakeCatalogTransport(
+                b'{"models":[],"models":[{"name":"qwen2.5:7b"}]}'
+            )
+        )
+
+        with self.assertRaises(AIProviderResponseError):
+            provider.list_models()
+
     def test_ollama_provider_normalizes_catalog_transport_failures(self):
         provider = OllamaProvider(
             transport=FakeCatalogTransport(error=urllib.error.URLError("private detail"))
