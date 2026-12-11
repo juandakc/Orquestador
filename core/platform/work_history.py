@@ -100,9 +100,14 @@ class WorkHistoryService:
         if not isinstance(request, AnalysisRequest):
             raise HistoryValidationError("Se requiere la solicitud tipada del análisis.")
 
-        source_file = self._source_for_project(project_file_id=source_file_id, project_id=project_id)
-        source_path = self.source_files.path_for(source_file)
-        actual_sha256 = self._hash_file(source_path)
+        source_file = self._source_for_project(source_file_id=source_file_id, project_id=project_id)
+        try:
+            source_path = self.source_files.path_for(source_file)
+            actual_sha256 = self._hash_file(source_path)
+        except OSError as exc:
+            raise HistoryValidationError(
+                "La copia administrada del archivo fuente no está disponible."
+            ) from exc
         if actual_sha256 != source_file.sha256:
             raise HistoryValidationError(
                 "La copia administrada del archivo fuente cambió desde su registro."
@@ -191,6 +196,15 @@ class WorkHistoryService:
             raise HistoryValidationError("El artefacto debe incluir hashes SHA-256 válidos.")
         if not self._is_sha256(artifact.data_fingerprint):
             raise HistoryValidationError("El fingerprint del informe no es válido.")
+        for label, value in (
+            ("ID", artifact.artifact_id),
+            ("título", artifact.title),
+            ("tipo", artifact.report_type),
+            ("perfil corporativo", artifact.brand_profile_id),
+            ("versión de marca", artifact.brand_version),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise HistoryValidationError(f"El {label} del informe es obligatorio.")
 
         run = self.get_analysis_run(analysis_run_id)
         if not run.reportable:
@@ -301,9 +315,9 @@ class WorkHistoryService:
             )
         return path
 
-    def _source_for_project(self, *, project_file_id: str, project_id: str):
+    def _source_for_project(self, *, source_file_id: str, project_id: str):
         try:
-            source_file = self.source_files.get_source_file(project_file_id)
+            source_file = self.source_files.get_source_file(source_file_id)
         except LookupError as exc:
             raise HistoryValidationError("El archivo fuente no está registrado.") from exc
         if source_file.project_id != str(project_id):
@@ -325,12 +339,14 @@ class WorkHistoryService:
         candidate = Path(path).expanduser()
         if not candidate.is_absolute():
             candidate = self.paths.root / candidate
-        if not candidate.is_file():
-            raise HistoryValidationError("El archivo final no existe.")
-        resolved, relative = self._resolve_stored_artifact_path(
-            candidate.resolve(strict=True).relative_to(self.paths.root.resolve()).as_posix()
-        )
-        return resolved, relative
+        try:
+            relative = candidate.absolute().relative_to(self.paths.root.absolute()).as_posix()
+            resolved, stored_relative = self._resolve_stored_artifact_path(relative)
+        except (OSError, ValueError) as exc:
+            raise HistoryValidationError(
+                "El archivo final debe estar dentro de la carpeta administrada de informes."
+            ) from exc
+        return resolved, stored_relative
 
     def _resolve_stored_artifact_path(self, relative_path: str) -> tuple[Path, str]:
         if not isinstance(relative_path, str) or not relative_path:
@@ -426,7 +442,14 @@ class WorkHistoryService:
                 "total_row_count": analysis.total_row_count,
                 "included_row_count": analysis.included_row_count,
                 "excluded_row_count": analysis.excluded_row_count,
-                "applied_filters": cls._json_value(analysis.applied_filters),
+                "applied_filters": [
+                    {
+                        "column_id": condition.column_id,
+                        "operator": condition.operator.value,
+                        "value": cls._json_value(condition.value),
+                    }
+                    for condition in analysis.applied_filters
+                ],
                 "records": [
                     {
                         "dimensions": [
