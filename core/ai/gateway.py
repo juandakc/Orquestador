@@ -28,6 +28,7 @@ from .errors import (
     AIInputLimitError,
     AIOutputLimitError,
     AIProviderConfigurationError,
+    AIProviderError,
     AIProviderDisabledError,
     AIProviderNotFoundError,
     AIProviderResponseError,
@@ -117,18 +118,25 @@ class AIGateway:
                 )
                 token.raise_if_cancelled()
 
-            result = provider.complete(
-                ProviderCall(
-                    purpose=request.purpose,
-                    messages=request.messages,
-                    model=model,
-                    timeout_seconds=self._limits.timeout_seconds,
-                    max_input_bytes=self._limits.max_input_bytes,
-                    max_response_bytes=self._limits.max_output_bytes,
-                    json_mode=request.structured_parser is not None,
-                    cancellation=token,
+            try:
+                result = provider.complete(
+                    ProviderCall(
+                        purpose=request.purpose,
+                        messages=request.messages,
+                        model=model,
+                        timeout_seconds=self._limits.timeout_seconds,
+                        max_input_bytes=self._limits.max_input_bytes,
+                        max_response_bytes=self._limits.max_output_bytes,
+                        json_mode=request.structured_parser is not None,
+                        cancellation=token,
+                    )
                 )
-            )
+            except AIGatewayError:
+                raise
+            except Exception:
+                raise AIProviderError(
+                    "El proveedor no pudo completar la solicitud."
+                ) from None
             token.raise_if_cancelled()
             if not isinstance(result, ProviderResponse) or not isinstance(result.content, str):
                 raise AIProviderResponseError("El proveedor devolvió una respuesta inválida.")
@@ -187,7 +195,12 @@ class AIGateway:
             data_to_send=request.messages,
             payload_sha256=hashlib.sha256(transfer_payload).hexdigest(),
         )
-        approved = self._external_authorizer.authorize(transfer)
+        try:
+            approved = self._external_authorizer.authorize(transfer)
+        except Exception:
+            raise AIExternalAuthorizationError(
+                "No se pudo validar la autorización de esta transferencia."
+            ) from None
         if type(approved) is not bool or not approved:
             raise AIExternalAuthorizationError(
                 "La transferencia externa no fue autorizada para esta operación."
@@ -247,7 +260,7 @@ class AIGateway:
             )
         try:
             return parser(parsed)
-        except (TypeError, ValueError):
+        except Exception:
             raise AIResponseValidationError(
                 "La respuesta estructurada no cumple el esquema solicitado."
             ) from None

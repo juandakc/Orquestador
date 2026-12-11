@@ -9,6 +9,7 @@ from core.ai import (
     AIInputLimitError,
     AIMessage,
     AIOutputLimitError,
+    AIProviderError,
     AIProviderTimeoutError,
     AIProviderUnavailableError,
     AIRequest,
@@ -296,6 +297,62 @@ class AIGatewayTests(unittest.TestCase):
         self.assertNotIn(private_prompt, output)
         self.assertNotIn("encabezados confidenciales", output)
         self.assertIn("AIProviderUnavailableError", output)
+
+    def test_unexpected_provider_exception_is_normalized_without_details(self):
+        marker = "PRIVATE_PROVIDER_TOKEN"
+        provider = FakeProvider(
+            "local-test",
+            is_local=True,
+            error=RuntimeError(marker),
+        )
+        gateway = self.make_gateway(provider, config=settings("local-test"))
+
+        with self.assertLogs("core.ai.gateway", level="WARNING") as captured:
+            with self.assertRaises(AIProviderError) as raised:
+                gateway.complete(request())
+
+        self.assertNotIn(marker, str(raised.exception))
+        self.assertNotIn(marker, "\n".join(captured.output))
+        self.assertIn("AIProviderError", "\n".join(captured.output))
+
+    def test_unexpected_authorizer_exception_fails_closed_without_details(self):
+        marker = "PRIVATE_AUTHORIZATION_DETAIL"
+
+        class BrokenAuthorizer:
+            def authorize(self, transfer):
+                raise RuntimeError(marker)
+
+        provider = FakeProvider("external-test", is_local=False)
+        gateway = self.make_gateway(
+            provider,
+            config=settings("external-test", external_ai_enabled=True),
+            external_authorizer=BrokenAuthorizer(),
+        )
+
+        with self.assertLogs("core.ai.gateway", level="WARNING") as captured:
+            with self.assertRaises(AIExternalAuthorizationError) as raised:
+                gateway.complete(request())
+
+        self.assertNotIn(marker, str(raised.exception))
+        self.assertNotIn(marker, "\n".join(captured.output))
+        self.assertEqual(provider.calls, [])
+
+    def test_unexpected_structured_parser_exception_is_normalized(self):
+        marker = "PRIVATE_VALIDATOR_DETAIL"
+        provider = FakeProvider(
+            "local-test",
+            is_local=True,
+            response=ProviderResponse('{"value": true}'),
+        )
+        gateway = self.make_gateway(provider, config=settings("local-test"))
+
+        def broken_parser(value):
+            raise RuntimeError(marker)
+
+        with self.assertRaises(AIResponseValidationError) as raised:
+            gateway.complete(request(parser=broken_parser))
+
+        self.assertNotIn(marker, str(raised.exception))
 
     def test_analytics_modules_do_not_import_the_ai_gateway(self):
         analytics_dir = Path(__file__).parents[1] / "core" / "analytics"
