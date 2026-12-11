@@ -63,6 +63,21 @@ class IndependentAuditEngineTests(unittest.TestCase):
         self.assertEqual(report.checked_metric_count, 6)
         self.assertEqual(report.findings, ())
 
+    def test_metric_with_no_source_values_is_audited_with_warning(self):
+        dataset = replace(self.dataset, rows=())
+        request = AnalysisRequest(
+            group_by=(),
+            metrics=(
+                MetricDefinition("total_amount", "Total importe", MetricOperation.SUM, "column_0002"),
+            ),
+        )
+        analysis = AnalysisEngine().analyze(dataset, self.mappings, request)
+
+        report = self.auditor.audit(dataset, self.mappings, request, analysis)
+
+        self.assertEqual(report.status, AuditStatus.PASSED_WITH_WARNINGS)
+        self.assertTrue(any(finding.code == "METRIC_NO_VALUES" for finding in report.findings))
+
     def test_dataset_quality_warnings_produce_passed_with_warnings(self):
         dataset = replace(self.dataset, warnings=("Se detectó una fila irregular.",))
         analysis = AnalysisEngine().analyze(dataset, self.mappings, self.request)
