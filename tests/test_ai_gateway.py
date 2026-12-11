@@ -175,6 +175,19 @@ class AIGatewayTests(unittest.TestCase):
         with self.assertRaises(AIProviderResponseError):
             provider.list_models()
 
+    def test_ollama_provider_does_not_leak_transport_exception_details(self):
+        marker = "PRIVATE_LOCAL_TRANSPORT_DETAIL"
+        provider = OllamaProvider(
+            transport=FakeCatalogTransport(
+                error=AIProviderUnavailableError(marker)
+            )
+        )
+
+        with self.assertRaises(AIProviderUnavailableError) as raised:
+            provider.list_models()
+
+        self.assertNotIn(marker, str(raised.exception))
+
     def test_ollama_provider_normalizes_catalog_transport_failures(self):
         provider = OllamaProvider(
             transport=FakeCatalogTransport(error=urllib.error.URLError("private detail"))
