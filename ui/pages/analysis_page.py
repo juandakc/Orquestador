@@ -149,10 +149,14 @@ class AnalysisPage(QWidget):
         self.capability_catalog_label.setObjectName("muted")
         plan_layout.addWidget(self.capability_catalog_label)
         self.plan_request_input = QPlainTextEdit()
+        self.plan_request_input.setAccessibleName("Solicitud de análisis")
         self.plan_request_input.setPlaceholderText(
             "Describe el análisis empresarial que necesitas..."
         )
+        self.plan_request_label = QLabel("Solicitud de análisis")
+        self.plan_request_label.setBuddy(self.plan_request_input)
         self.plan_request_input.setMaximumHeight(82)
+        plan_layout.addWidget(self.plan_request_label)
         plan_layout.addWidget(self.plan_request_input)
         plan_actions = QHBoxLayout()
         self.generate_plan_button = QPushButton("Proponer plan con IA")
