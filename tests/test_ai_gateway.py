@@ -354,6 +354,24 @@ class AIGatewayTests(unittest.TestCase):
 
         self.assertNotIn(marker, str(raised.exception))
 
+    def test_settings_provider_failure_is_normalized_without_details(self):
+        marker = "PRIVATE_DATABASE_CONFIGURATION_DETAIL"
+
+        def broken_settings_provider():
+            raise RuntimeError(marker)
+
+        provider = FakeProvider("local-test", is_local=True)
+        gateway = AIGateway(
+            {provider.provider_id: provider},
+            settings_provider=broken_settings_provider,
+        )
+
+        with self.assertRaises(AIProviderConfigurationError) as raised:
+            gateway.complete(request())
+
+        self.assertNotIn(marker, str(raised.exception))
+        self.assertEqual(provider.calls, [])
+
     def test_analytics_modules_do_not_import_the_ai_gateway(self):
         analytics_dir = Path(__file__).parents[1] / "core" / "analytics"
         for path in analytics_dir.rglob("*.py"):
