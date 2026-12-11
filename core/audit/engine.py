@@ -1,5 +1,6 @@
 """Auditor independiente de conciliaciones, linaje y resultados analíticos."""
 
+import re
 from decimal import Decimal, localcontext
 
 from core.analytics.decimal_policy import (
@@ -30,6 +31,7 @@ from .models import (
 
 
 _NUMERIC_TYPES = frozenset({"number", "currency", "percentage"})
+_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
 class AuditEngine:
@@ -333,7 +335,7 @@ class AuditEngine:
                 return False
             if (
                 not isinstance(metric.name, str)
-                or not metric.name
+                or not _NAME_PATTERN.fullmatch(metric.name)
                 or not isinstance(metric.label, str)
                 or not metric.label.strip()
                 or not isinstance(metric.operation, MetricOperation)
