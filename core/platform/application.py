@@ -2,7 +2,8 @@
 
 from dataclasses import dataclass
 
-from core.ingestion.preparation import DatasetPreparationService
+from core.ingestion.preparation import DatasetPreparationService, PreparationResult
+from core.ingestion.semantic_mapping import ColumnMapping
 
 from .database import SQLiteDatabase
 from .paths import AppPaths
@@ -41,4 +42,23 @@ class ApplicationContext:
             dataset_preparation=dataset_preparation,
             config_store=config_store,
             config=config,
+        )
+
+    def prepare_source_file(
+        self,
+        source_file_id: str,
+        *,
+        selected_sheet_name: str | None = None,
+        header_row_number: int | None = None,
+        column_mappings: tuple[ColumnMapping, ...] | None = None,
+    ) -> PreparationResult:
+        """Prepara una copia administrada y verifica su SHA-256 registrado."""
+        source_file = self.source_files.get_source_file(source_file_id)
+        managed_path = self.source_files.path_for(source_file)
+        return self.dataset_preparation.prepare(
+            managed_path,
+            selected_sheet_name=selected_sheet_name,
+            header_row_number=header_row_number,
+            column_mappings=column_mappings,
+            expected_sha256=source_file.sha256,
         )
