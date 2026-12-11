@@ -18,6 +18,7 @@ from core.ingestion.preparation import DatasetPreparationService
 from core.ingestion.semantic_mapping import ColumnMapping
 from core.reporting.generator import ReportGenerator
 from core.reporting.models import ReportFormat
+from ui.main_window import MainWindow
 from ui.pages.reports_page import ReportsPage
 
 
@@ -68,6 +69,18 @@ class ReportsPageTests(unittest.TestCase):
             include_grand_total=True,
         )
         self.workflow_result = AnalysisWorkflow().execute(preparation, request)
+
+    def test_desktop_routes_verified_analysis_into_reports(self):
+        window = MainWindow(self.context)
+        self.addCleanup(window.close)
+
+        window.pages["analysis"].analysis_completed.emit(self.workflow_result)
+
+        self.assertIs(
+            window.pages["reports"].workflow_result,
+            self.workflow_result,
+        )
+        self.assertEqual(window.context_audit.text(), "Auditoría: verificada")
 
     def test_reports_are_blocked_without_a_verified_analysis(self):
         self.page.set_workflow_result(None)
