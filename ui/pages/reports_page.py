@@ -25,6 +25,7 @@ from core.reporting.errors import (
 )
 from core.reporting.models import ReportFormat
 from ui.table_style import configure_data_table
+from ui.error_messages import safe_error_message
 
 
 REPORT_FORMATS = {
@@ -270,13 +271,19 @@ class ReportsPage(QWidget):
                 report_type="business_analysis",
             )
         except (ReportGenerationError, OSError, ValueError) as exc:
-            self.status_label.setText(f"No se pudo generar la vista previa: {exc}")
+            self.status_label.setText(
+                "No se pudo generar la vista previa: "
+                + safe_error_message(
+                    exc,
+                    "Verifica los permisos y el espacio disponible para guardar el borrador.",
+                )
+            )
             return None
 
         self.preview = preview
         self.preview_opened = False
         self.preview_label.setText(
-            f"BORRADOR · {preview.format.value.upper()} · {preview.path}"
+            f"BORRADOR · {preview.format.value.upper()} · {preview.path.name}"
         )
         self.open_preview_button.setEnabled(True)
         self.approval_check.setChecked(False)
@@ -336,7 +343,13 @@ class ReportsPage(QWidget):
             OSError,
             ValueError,
         ) as exc:
-            self.status_label.setText(f"No se pudo finalizar el informe: {exc}")
+            self.status_label.setText(
+                "No se pudo finalizar el informe: "
+                + safe_error_message(
+                    exc,
+                    "Verifica los permisos y el espacio disponible para guardar el informe.",
+                )
+            )
             return None
 
         self.artifact = artifact
@@ -347,7 +360,7 @@ class ReportsPage(QWidget):
         self.open_preview_button.setEnabled(False)
         self.open_artifact_button.setEnabled(True)
         self.artifact_label.setText(
-            f"Informe final: {artifact.path}\n"
+            f"Informe final: {artifact.path.name}\n"
             f"SHA-256: {artifact.sha256}\n"
             f"Identidad corporativa: {artifact.brand_profile_id} · v{artifact.brand_version}"
         )
