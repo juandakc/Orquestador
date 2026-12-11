@@ -1,15 +1,20 @@
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+import zipfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
 from ui.main_window import MainWindow
+from ui.pages.backups_page import BackupsPage
 
 
 class DesktopShellTests(unittest.TestCase):
@@ -24,6 +29,10 @@ class DesktopShellTests(unittest.TestCase):
         self.context = ApplicationContext.initialize(self.paths)
         self.window = MainWindow(self.context)
         self.addCleanup(self.window.close)
+        self.addCleanup(
+            self._wait_for_backup_task,
+            self.window.pages["settings"],
+        )
 
     def test_main_window_exposes_approved_workspace_sections(self):
         expected = {
@@ -79,6 +88,88 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertFalse(page.import_button.isEnabled())
         self.assertIn("Selecciona un proyecto", page.empty_state.text())
+
+    def test_settings_page_lists_and_confirms_restoration_of_valid_backup(self):
+        page = self.window.pages["settings"]
+        self._wait_for_backup_task(page)
+        backup = self.context.backup_service.create_backup(reason="manual")
+        page.refresh()
+        self._wait_for_backup_task(page)
+
+        self.assertIsInstance(page, BackupsPage)
+        self.assertEqual(page.backup_table.rowCount(), 2)
+        self.assertIn(
+            "Manual",
+            {page.backup_table.item(row, 2).text() for row in range(2)},
+        )
+        self.assertIn(
+            "Íntegro",
+            {page.backup_table.item(row, 3).text() for row in range(2)},
+        )
+        self.assertTrue(page.restore_button.isEnabled())
+
+        with patch(
+            "ui.pages.backups_page.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.No,
+        ) as confirm:
+            page.restore_selected()
+
+        self.assertTrue(confirm.called)
+        self.assertIsNone(page._task)
+
+        with patch(
+            "ui.pages.backups_page.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.Yes,
+        ):
+            page.restore_selected()
+            self._wait_for_backup_task(page)
+            QTest.qWait(20)
+            QApplication.processEvents()
+            self._wait_for_backup_task(page)
+
+        self.assertIn("Respaldo de seguridad creado", page.status_label.text())
+        self.assertTrue(backup.path.exists())
+
+    def test_settings_page_displays_corrupt_backup_and_disables_restoration(self):
+        backup = self.context.backup_service.create_backup(reason="manual")
+        with zipfile.ZipFile(backup.path, "a") as archive:
+            archive.writestr("data/reports/injected.pdf", b"contenido agregado")
+
+        page = self.window.pages["settings"]
+        self._wait_for_backup_task(page)
+        page.refresh()
+        self._wait_for_backup_task(page)
+
+        self.assertEqual(page.backup_table.rowCount(), 2)
+        self.assertIn(
+            "No íntegro",
+            {page.backup_table.item(row, 3).text() for row in range(2)},
+        )
+        self.assertTrue(page.verify_button.isEnabled())
+        invalid_row = next(
+            row
+            for row in range(2)
+            if page.backup_table.item(row, 3).text() == "No íntegro"
+        )
+        page.backup_table.selectRow(invalid_row)
+        self.assertFalse(page.restore_button.isEnabled())
+
+    @staticmethod
+    def _wait_for_backup_task(page):
+        deadline = time.monotonic() + 10
+        while True:
+            QApplication.processEvents()
+            if time.monotonic() >= deadline:
+                raise AssertionError(
+                    "La operación de respaldos excedió el tiempo esperado."
+                )
+            if (
+                page._task is None
+                and not page._startup_backup_check_pending
+            ):
+                break
+            QTest.qWait(10)
+        QApplication.processEvents()
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ from core.reporting.generator import ReportGenerator
 from core.audit.engine import AuditEngine
 from core.ingestion.preparation import DatasetPreparationService
 from core.platform.application import ApplicationContext
+from core.platform.backups import BackupService
 from core.platform.paths import AppPaths
 from core.platform.runtime_config import RuntimeConfig
 
@@ -33,6 +34,7 @@ class ApplicationContextTests(unittest.TestCase):
         self.assertIsInstance(context.business_intelligence, BusinessIntelligenceEngine)
         self.assertIsInstance(context.branding_service, BrandingService)
         self.assertIsInstance(context.report_generator, ReportGenerator)
+        self.assertIsInstance(context.backup_service, BackupService)
         self.assertEqual(context.report_generator.output_root, self.paths.reports_dir)
         self.assertEqual(context.config, RuntimeConfig())
         self.assertEqual(context.database.schema_version, 4)

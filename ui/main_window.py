@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QStackedWidget,
     QVBoxLayout,
+    QMessageBox,
     QWidget,
 )
 
@@ -23,8 +24,8 @@ from core.platform.work_history import (
 from ui.pages.files_page import FilesPage
 from ui.pages.history_page import HistoryPage
 from ui.pages.analysis_page import AnalysisPage
+from ui.pages.backups_page import BackupsPage
 from ui.pages.home_page import HomePage
-from ui.pages.placeholder_page import PlaceholderPage
 from ui.pages.projects_page import ProjectsPage
 from ui.pages.reports_page import ReportsPage
 from ui.theme import build_stylesheet
@@ -185,9 +186,9 @@ class MainWindow(QMainWindow):
                 self.context.report_generator,
             ),
             "history": HistoryPage(self.context.work_history),
-            "settings": PlaceholderPage(
-                "Configuración",
-                "Administración local de privacidad, proveedores, respaldos e identidad corporativa.",
+            "settings": BackupsPage(
+                self.context.backup_service,
+                manual_backups_enabled=self.context.config.backup_manual_enabled,
             ),
         }
         for page in self.pages.values():
@@ -241,6 +242,9 @@ class MainWindow(QMainWindow):
         self.pages["analysis"].analysis_completed.connect(self._on_analysis_completed)
         self.pages["analysis"].analysis_attempted.connect(self._on_analysis_attempted)
         self.pages["reports"].report_finalized.connect(self._on_report_finalized)
+        self.pages["settings"].restoration_completed.connect(
+            self._on_backup_restored
+        )
 
     def navigate(self, page_key: str):
         if page_key not in self.pages:
@@ -347,3 +351,22 @@ class MainWindow(QMainWindow):
             return
         self.pages["history"].refresh()
         self.context_status.setText("Informe final guardado en el historial del proyecto.")
+
+    def _on_backup_restored(self, result):
+        projects = self.context.projects.list_projects()
+        self._on_project_selected(projects[0] if projects else None)
+        self.context_status.setText(
+            "Respaldo restaurado. "
+            f"Copia de seguridad previa: {result.safety_backup.path.name}."
+        )
+
+    def closeEvent(self, event):
+        if self.pages["settings"].operation_in_progress:
+            QMessageBox.information(
+                self,
+                "Operación de respaldos en curso",
+                "Espera a que termine la operación de respaldos antes de cerrar.",
+            )
+            event.ignore()
+            return
+        super().closeEvent(event)

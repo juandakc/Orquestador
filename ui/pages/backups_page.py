@@ -1,0 +1,333 @@
+"""Gestión de respaldos locales mediante el servicio de plataforma."""
+
+import logging
+import sqlite3
+from datetime import datetime
+
+from PySide6.QtCore import QThread, Qt, QTimer, Signal
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from core.platform.backups import (
+    BackupApprovalRequiredError,
+    BackupIntegrityError,
+    BackupRestoreError,
+    BackupValidationError,
+)
+
+
+logger = logging.getLogger(__name__)
+
+
+class _BackupTask(QThread):
+    succeeded = Signal(str, object)
+    failed = Signal(str, str)
+
+    def __init__(self, operation_name, operation, parent=None):
+        super().__init__(parent)
+        self.operation_name = operation_name
+        self.operation = operation
+
+    def run(self):
+        try:
+            result = self.operation()
+        except (
+            BackupApprovalRequiredError,
+            BackupIntegrityError,
+            BackupRestoreError,
+            BackupValidationError,
+            OSError,
+            sqlite3.Error,
+            ValueError,
+        ) as exc:
+            self.failed.emit(self.operation_name, str(exc))
+        except Exception as exc:
+            logger.exception("Fallo inesperado durante la operación de respaldos.")
+            self.failed.emit(
+                self.operation_name,
+                f"Error inesperado: {exc}",
+            )
+        else:
+            self.succeeded.emit(self.operation_name, result)
+
+
+class BackupsPage(QWidget):
+    """Lista, verifica, crea y restaura respaldos sin bloquear la interfaz."""
+
+    restoration_completed = Signal(object)
+
+    def __init__(self, backup_service, manual_backups_enabled=True, parent=None):
+        super().__init__(parent)
+        self.backup_service = backup_service
+        self.manual_backups_enabled = manual_backups_enabled
+        self.entries = []
+        self._task = None
+        self._pending_message = None
+        self._refresh_after_task = False
+        self._startup_backup_check_pending = True
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(28, 24, 28, 28)
+        layout.setSpacing(12)
+
+        heading = QLabel("Respaldos locales")
+        heading.setObjectName("sectionTitle")
+        description = QLabel(
+            "Los respaldos incluyen la base de datos y los archivos administrados. "
+            "La integridad se verifica con SHA-256; restaurar reemplaza los datos actuales "
+            "y crea primero una copia de seguridad."
+        )
+        description.setWordWrap(True)
+        layout.addWidget(heading)
+        layout.addWidget(description)
+
+        toolbar = QHBoxLayout()
+        self.create_button = QPushButton("Crear respaldo manual")
+        self.create_button.setObjectName("primaryButton")
+        self.refresh_button = QPushButton("Actualizar lista")
+        toolbar.addWidget(self.create_button)
+        toolbar.addStretch(1)
+        toolbar.addWidget(self.refresh_button)
+        layout.addLayout(toolbar)
+
+        self.backup_table = QTableWidget(0, 5)
+        self.backup_table.setHorizontalHeaderLabels(
+            ("Fecha", "Tamaño", "Motivo", "Integridad", "Archivo")
+        )
+        self.backup_table.horizontalHeader().setStretchLastSection(True)
+        self.backup_table.setSelectionBehavior(
+            QTableWidget.SelectionBehavior.SelectRows
+        )
+        self.backup_table.setSelectionMode(
+            QTableWidget.SelectionMode.SingleSelection
+        )
+        self.backup_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        layout.addWidget(self.backup_table, 1)
+
+        actions = QHBoxLayout()
+        self.verify_button = QPushButton("Verificar seleccionado")
+        self.restore_button = QPushButton("Restaurar seleccionado")
+        self.restore_button.setObjectName("primaryButton")
+        actions.addWidget(self.verify_button)
+        actions.addWidget(self.restore_button)
+        actions.addStretch(1)
+        layout.addLayout(actions)
+
+        self.status_label = QLabel("Cargando respaldos...")
+        self.status_label.setWordWrap(True)
+        self.status_label.setObjectName("muted")
+        layout.addWidget(self.status_label)
+
+        self.create_button.clicked.connect(self.create_backup)
+        self.refresh_button.clicked.connect(self.refresh)
+        self.verify_button.clicked.connect(self.verify_selected)
+        self.restore_button.clicked.connect(self.restore_selected)
+        self.backup_table.itemSelectionChanged.connect(self._update_action_state)
+        self._set_busy(False)
+        self.refresh()
+
+    def refresh(self):
+        self.status_label.setText("Consultando respaldos e integridad...")
+        self._start_task("list", self.backup_service.list_backup_entries)
+
+    @property
+    def operation_in_progress(self):
+        return self._task is not None and self._task.isRunning()
+
+    def create_backup(self):
+        self._start_task(
+            "create",
+            lambda: self.backup_service.create_backup(reason="manual"),
+        )
+
+    def verify_selected(self):
+        entry = self._selected_entry()
+        if entry is None:
+            return
+        self._start_task(
+            "verify",
+            lambda: self.backup_service.verify_backup(entry.path),
+        )
+
+    def restore_selected(self):
+        entry = self._selected_entry()
+        if entry is None or not entry.valid:
+            return
+        response = QMessageBox.question(
+            self,
+            "Confirmar restauración",
+            "La restauración reemplazará la base de datos y los archivos administrados "
+            "actuales.\n\nSe creará un respaldo de seguridad antes de reemplazarlos. "
+            "¿Deseas continuar?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if response != QMessageBox.StandardButton.Yes:
+            return
+        self._start_task(
+            "restore",
+            lambda: self.backup_service.restore_backup(
+                entry.path,
+                approved=True,
+            ),
+        )
+
+    def _start_task(self, operation_name, operation):
+        if self._task is not None:
+            return
+        self._set_busy(True)
+        task = _BackupTask(operation_name, operation, self)
+        task.succeeded.connect(self._on_task_succeeded)
+        task.failed.connect(self._on_task_failed)
+        task.finished.connect(self._on_task_finished)
+        self._task = task
+        task.start()
+
+    def _on_task_succeeded(self, operation_name, result):
+        if operation_name == "list":
+            self._show_entries(result)
+            self.status_label.setText(
+                f"{len(self.entries)} respaldo(s) disponible(s)."
+            )
+            if self._pending_message:
+                self.status_label.setText(
+                    f"{self.status_label.text()}\n{self._pending_message}"
+                )
+                self._pending_message = None
+        elif operation_name == "create":
+            self._pending_message = (
+                f"Respaldo manual creado: {result.path.name}."
+            )
+            self._refresh_after_task = True
+        elif operation_name == "verify":
+            self._pending_message = (
+                f"Respaldo íntegro. SHA-256: {result.backup.sha256}."
+            )
+            self._refresh_after_task = True
+        elif operation_name == "restore":
+            self._pending_message = (
+                "Restauración completada. Respaldo de seguridad creado: "
+                f"{result.safety_backup.path.name}."
+            )
+            self.restoration_completed.emit(result)
+            self._refresh_after_task = True
+        elif operation_name == "automatic" and result is not None:
+            self._pending_message = (
+                f"Respaldo automático creado: {result.path.name}."
+            )
+            self._refresh_after_task = True
+
+    def _on_task_failed(self, operation_name, message):
+        labels = {
+            "list": "consultar los respaldos",
+            "create": "crear el respaldo",
+            "automatic": "crear el respaldo automático",
+            "verify": "verificar el respaldo",
+            "restore": "restaurar el respaldo",
+        }
+        self.status_label.setText(
+            f"No se pudo {labels[operation_name]}: {message}"
+        )
+
+    def _on_task_finished(self):
+        operation_name = self._task.operation_name
+        self._task = None
+        self._set_busy(False)
+        if self._refresh_after_task:
+            self._refresh_after_task = False
+            QTimer.singleShot(0, self.refresh)
+        elif (
+            operation_name == "list"
+            and self._startup_backup_check_pending
+        ):
+            QTimer.singleShot(0, self._check_automatic_backup)
+        elif operation_name == "automatic":
+            self._startup_backup_check_pending = False
+
+    def _check_automatic_backup(self):
+        self._start_task(
+            "automatic",
+            self.backup_service.create_automatic_backup_if_due,
+        )
+
+    def _show_entries(self, entries):
+        self.entries = list(entries)
+        self.backup_table.setRowCount(len(self.entries))
+        for row, entry in enumerate(self.entries):
+            date_label = self._format_date(entry.created_at)
+            reason_label = self._format_reason(entry.reason)
+            integrity_label = "Íntegro" if entry.valid else "No íntegro"
+            values = (
+                date_label,
+                f"{entry.size_bytes:,} bytes",
+                reason_label,
+                integrity_label,
+                entry.path.name,
+            )
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                if column == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, row)
+                if column == 3 and not entry.valid:
+                    item.setToolTip(entry.integrity_error or "No se pudo verificar.")
+                elif column == 4:
+                    item.setToolTip(str(entry.path))
+                elif column == 3 and entry.backup is not None:
+                    item.setToolTip(f"SHA-256: {entry.backup.sha256}")
+                self.backup_table.setItem(row, column, item)
+        if self.entries:
+            self.backup_table.selectRow(0)
+        self._update_action_state()
+
+    def _selected_entry(self):
+        row = self.backup_table.currentRow()
+        if 0 <= row < len(self.entries):
+            return self.entries[row]
+        return None
+
+    def _update_action_state(self):
+        entry = self._selected_entry()
+        can_select = entry is not None
+        self.verify_button.setEnabled(can_select and self._task is None)
+        self.restore_button.setEnabled(
+            can_select and entry.valid and self._task is None
+        )
+
+    def _set_busy(self, busy):
+        self.create_button.setEnabled(
+            not busy and self.manual_backups_enabled
+        )
+        self.refresh_button.setEnabled(not busy)
+        self.backup_table.setEnabled(not busy)
+        if busy:
+            self.verify_button.setEnabled(False)
+            self.restore_button.setEnabled(False)
+        else:
+            self._update_action_state()
+
+    @staticmethod
+    def _format_date(value):
+        if value is None:
+            return "Desconocida"
+        try:
+            return datetime.fromisoformat(value).astimezone().strftime(
+                "%Y-%m-%d %H:%M:%S"
+            )
+        except ValueError:
+            return value
+
+    @staticmethod
+    def _format_reason(value):
+        return {
+            "manual": "Manual",
+            "automatic": "Automático",
+            "pre_restore": "Seguridad previa",
+        }.get(value, "Desconocido")
