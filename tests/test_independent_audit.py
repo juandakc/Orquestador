@@ -105,7 +105,38 @@ class IndependentAuditEngineTests(unittest.TestCase):
         )
 
         self.assertEqual(report.status, AuditStatus.PASSED_WITH_WARNINGS)
-        self.assertTrue(any(finding.code == "DATA_QUALITY_MIXED_TYPES" for finding in report.findings))
+        quality_finding = next(
+            finding for finding in report.findings
+            if finding.code == "DATA_QUALITY_MIXED_TYPES"
+        )
+        self.assertEqual(quality_finding.column_id, "column_0002")
+        self.assertEqual(quality_finding.affected_row_numbers, (3,))
+
+    def test_unknown_quality_severity_fails_closed(self):
+        quality_report = DataQualityReport(
+            source_name="pagos.csv",
+            sheet_name="pagos",
+            row_count=4,
+            blank_row_count=0,
+            findings=(
+                DataQualityFinding(
+                    code="unknown_condition",
+                    severity="unrecognized",
+                    message="La severidad no está catalogada.",
+                ),
+            ),
+        )
+
+        report = self.auditor.audit(
+            self.dataset,
+            self.mappings,
+            self.request,
+            self.analysis,
+            quality_report=quality_report,
+        )
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "DATA_QUALITY_UNKNOWN_CONDITION" for finding in report.findings))
 
     def test_data_quality_report_from_another_source_fails_audit(self):
         quality_report = DataQualityReport(
