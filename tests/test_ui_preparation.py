@@ -55,6 +55,19 @@ class PreparationDialogTests(unittest.TestCase):
         self.assertFalse(table.showGrid())
         self.assertTrue(table.verticalHeader().isHidden())
 
+    def test_source_inspection_does_not_expose_local_path_errors(self):
+        marker = "PRIVATE_PATH_C_Users_analyst_managed_source_xlsx"
+        with patch.object(
+            self.preparation_service,
+            "inspect_source",
+            side_effect=OSError(f"cannot open {marker}"),
+        ):
+            result = self.dialog.inspect_source()
+
+        self.assertIsNone(result)
+        self.assertNotIn(marker, self.dialog.status_label.text())
+        self.assertIn("No se pudo inspeccionar", self.dialog.status_label.text())
+
     def test_inspection_and_dataset_build_require_explicit_sheet_and_header(self):
         self.dialog.inspect_source()
 
