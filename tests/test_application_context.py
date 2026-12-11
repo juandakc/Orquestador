@@ -27,6 +27,40 @@ class ApplicationContextTests(unittest.TestCase):
         self.assertTrue(self.paths.backups_dir.is_dir())
         self.assertTrue(self.paths.logs_dir.is_dir())
 
+    def test_registered_source_file_is_prepared_from_managed_copy_with_hash_verification(self):
+        context = ApplicationContext.initialize(self.paths)
+        project = context.projects.create_project("Análisis financiero")
+        original = self.paths.root.parent / "ventas.csv"
+        original.write_text(
+            "Fecha,Importe\\n2026-01-01,150000\\n",
+            encoding="utf-8",
+        )
+        source_file = context.source_files.register_source_file(project.id, original)
+
+        inspection = context.prepare_source_file(source_file.id)
+        prepared = context.prepare_source_file(
+            source_file.id,
+            selected_sheet_name="ventas",
+            header_row_number=1,
+        )
+
+        self.assertEqual(inspection.source_sha256, source_file.sha256)
+        self.assertEqual(inspection.status.value, "selection_required")
+        self.assertEqual(prepared.dataset.rows[0].values, ("2026-01-01", "150000"))
+        self.assertEqual(original.read_text(encoding="utf-8"), "Fecha,Importe\\n2026-01-01,150000\\n")
+
+    def test_registered_source_file_tampering_is_detected_before_preparation(self):
+        context = ApplicationContext.initialize(self.paths)
+        project = context.projects.create_project("Integridad")
+        original = self.paths.root.parent / "origen.csv"
+        original.write_text("Cuenta,Saldo\\nCaja,100\\n", encoding="utf-8")
+        source_file = context.source_files.register_source_file(project.id, original)
+        managed_copy = context.source_files.path_for(source_file)
+        managed_copy.write_text("Cuenta,Saldo\\nCaja,999\\n", encoding="utf-8")
+
+        with self.assertRaises(ValueError):
+            context.prepare_source_file(source_file.id)
+
     def test_bootstrap_loads_persisted_configuration(self):
         first = ApplicationContext.initialize(self.paths)
         configured = RuntimeConfig(backup_retention_days=120)
