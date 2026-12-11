@@ -13,7 +13,7 @@ from core.business_intelligence.models import (
     BusinessIntelligenceResult,
     InsightKind,
 )
-from core.branding.service import BrandingService
+from core.branding.service import BrandProfile, BrandStyle, BrandingService
 from core.reports.generator import (
     ReportApprovalRequiredError,
     ReportFormat,
@@ -80,6 +80,36 @@ class ReportGenerationTests(unittest.TestCase):
         self.assertEqual(profile.company_name, "Marina Vital")
         self.assertEqual(profile.logo_path, self.logo)
         self.assertEqual(profile.excel_template_path, self.template)
+
+    def test_centrally_authorized_report_type_style_override_is_applied(self):
+        custom_profile = BrandProfile(
+            profile_id="marina_vital",
+            company_name="Marina Vital",
+            logo_path=Path("marina_vital_logo.png"),
+            excel_template_path=Path("marina_vital_template.xlsx"),
+            version="2.0",
+            default_style=BrandStyle(),
+            report_style_overrides=(
+                ("financial", BrandStyle(primary_color="AA0000")),
+            ),
+        )
+        service = BrandingService(
+            assets_root=self.assets,
+            profiles=(custom_profile,),
+        )
+
+        profile = service.get_profile("marina_vital", report_type="financial")
+
+        self.assertEqual(profile.default_style.primary_color, "AA0000")
+
+    def test_symlinked_brand_asset_is_rejected(self):
+        outside = self.root / "outside.png"
+        outside.write_bytes(b"outside")
+        self.logo.unlink()
+        self.logo.symlink_to(outside)
+
+        with self.assertRaises(ValueError):
+            self.branding.get_profile("marina_vital")
 
     def test_preview_creates_draft_for_all_supported_formats(self):
         for report_format in ReportFormat:
