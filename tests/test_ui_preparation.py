@@ -39,6 +39,14 @@ class PreparationDialogTests(unittest.TestCase):
         )
         self.addCleanup(self.dialog.close)
 
+    def test_mapping_table_uses_the_shared_readable_table_behavior(self):
+        table = self.dialog.mapping_table
+
+        self.assertTrue(table.alternatingRowColors())
+        self.assertFalse(table.wordWrap())
+        self.assertFalse(table.showGrid())
+        self.assertTrue(table.verticalHeader().isHidden())
+
     def test_inspection_and_dataset_build_require_explicit_sheet_and_header(self):
         self.dialog.inspect_source()
 
