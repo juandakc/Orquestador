@@ -2,6 +2,7 @@ import os
 import sqlite3
 import tempfile
 import time
+from dataclasses import replace
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -27,8 +28,10 @@ class FakeOllamaModelCatalog:
     def __init__(self, models=None, error=None):
         self.models = tuple(models or ())
         self.error = error
+        self.calls = 0
 
     def list_models(self):
+        self.calls += 1
         if self.error is not None:
             raise self.error
         return self.models
@@ -384,6 +387,24 @@ class DesktopShellTests(unittest.TestCase):
         )
         self.assertEqual(page.ai_model_input.text(), "qwen2.5:7b")
         self.assertIn("2 modelo", page.model_discovery_status.text())
+
+    def test_settings_page_does_not_discover_models_when_local_ai_is_disabled(self):
+        page = self.window.pages["settings"]
+        self._wait_for_backup_task(page)
+        provider = FakeOllamaModelCatalog(("qwen2.5:7b",))
+        page.ollama_provider = provider
+        page.runtime_config = replace(
+            page.runtime_config,
+            local_ai_enabled=False,
+        )
+        page.detect_models_button.setEnabled(False)
+
+        result = page.refresh_ai_models()
+
+        self.assertIsNone(result)
+        self.assertEqual(provider.calls, 0)
+        self.assertFalse(page.detect_models_button.isEnabled())
+        self.assertIn("IA local está desactivada", page.model_discovery_status.text())
 
     def test_settings_page_shows_safe_feedback_when_ollama_is_unavailable(self):
         page = self.window.pages["settings"]
