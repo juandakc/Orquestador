@@ -4,6 +4,7 @@ from pathlib import Path
 
 from core.analytics.engine import AnalysisEngine
 from core.analytics.workflow import AnalysisWorkflow
+from core.business_intelligence.engine import BusinessIntelligenceEngine
 from core.audit.engine import AuditEngine
 from core.ingestion.preparation import DatasetPreparationService
 from core.platform.application import ApplicationContext
@@ -27,6 +28,7 @@ class ApplicationContextTests(unittest.TestCase):
         self.assertIsInstance(context.analytics_engine, AnalysisEngine)
         self.assertIsInstance(context.audit_engine, AuditEngine)
         self.assertIsInstance(context.analysis_workflow, AnalysisWorkflow)
+        self.assertIsInstance(context.business_intelligence, BusinessIntelligenceEngine)
         self.assertEqual(context.config, RuntimeConfig())
         self.assertEqual(context.database.schema_version, 3)
         self.assertTrue(self.paths.projects_dir.is_dir())

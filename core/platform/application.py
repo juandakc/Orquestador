@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from core.analytics.engine import AnalysisEngine
 from core.analytics.workflow import AnalysisWorkflow
+from core.business_intelligence.engine import BusinessIntelligenceEngine
 from core.audit.engine import AuditEngine
 from core.ingestion.preparation import DatasetPreparationService, PreparationResult
 from core.ingestion.semantic_mapping import ColumnMapping
@@ -27,6 +28,7 @@ class ApplicationContext:
     analytics_engine: AnalysisEngine
     audit_engine: AuditEngine
     analysis_workflow: AnalysisWorkflow
+    business_intelligence: BusinessIntelligenceEngine
     config_store: RuntimeConfigStore
     config: RuntimeConfig
 
@@ -41,6 +43,7 @@ class ApplicationContext:
         analytics_engine = AnalysisEngine()
         audit_engine = AuditEngine()
         analysis_workflow = AnalysisWorkflow(analytics_engine, audit_engine)
+        business_intelligence = BusinessIntelligenceEngine()
         config_store = RuntimeConfigStore(app_paths, database=database)
         config = config_store.load()
         return cls(
@@ -52,6 +55,7 @@ class ApplicationContext:
             analytics_engine=analytics_engine,
             audit_engine=audit_engine,
             analysis_workflow=analysis_workflow,
+            business_intelligence=business_intelligence,
             config_store=config_store,
             config=config,
         )
