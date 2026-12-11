@@ -3,11 +3,12 @@ import json
 import tempfile
 import unittest
 from dataclasses import replace
-from decimal import Decimal
 from pathlib import Path
+import sqlite3
 
 from core.analytics.models import AnalysisRequest, MetricDefinition, MetricOperation
 from core.analytics.workflow import AnalysisWorkflow
+from core.ingestion.semantic_mapping import ColumnMapping
 from core.reporting.models import ReportArtifact, ReportFormat
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
@@ -39,12 +40,8 @@ class WorkHistoryServiceTests(unittest.TestCase):
             selected_sheet_name="pagos",
             header_row_number=1,
             column_mappings=(
-                __import__("core.ingestion.semantic_mapping", fromlist=["ColumnMapping"]).ColumnMapping(
-                    "column_0001", "payment_status", "payment_status", "dimension", True
-                ),
-                __import__("core.ingestion.semantic_mapping", fromlist=["ColumnMapping"]).ColumnMapping(
-                    "column_0002", "amount", "currency", "measure", True, currency="COP"
-                ),
+                ColumnMapping("column_0001", "payment_status", "payment_status", "dimension", True),
+                ColumnMapping("column_0002", "amount", "currency", "measure", True, currency="COP"),
             ),
         )
         self.request = AnalysisRequest(
@@ -204,9 +201,23 @@ class WorkHistoryServiceTests(unittest.TestCase):
                 run.id,
                 replace(artifact, source_sha256="e" * 64, artifact_id="artifact-other-source"),
             )
-        with self.assertRaises(Exception):
+        with self.assertRaises(sqlite3.IntegrityError):
             with self.context.database.connection(immediate=True) as connection:
                 connection.execute("DELETE FROM analysis_runs WHERE id = ?", (run.id,))
+
+    def test_tampered_report_is_detected_when_opening_from_history(self):
+        run = self.history.record_analysis_run(
+            self.project.id,
+            self.source_file.id,
+            self.workflow_result,
+            self.request,
+        )
+        artifact = self._artifact()
+        record = self.history.record_report_artifact(run.id, artifact)
+        artifact.path.write_bytes(b"contenido alterado")
+
+        with self.assertRaises(HistoryIntegrityError):
+            self.history.verify_report_path(record.id)
 
     def test_history_list_rejects_invalid_limits(self):
         with self.assertRaises(ValueError):
