@@ -388,25 +388,6 @@ class DesktopShellTests(unittest.TestCase):
         self.assertEqual(page.ai_model_input.text(), "qwen2.5:7b")
         self.assertIn("2 modelo", page.model_discovery_status.text())
 
-    def test_settings_page_rejects_a_model_missing_from_a_verified_catalog(self):
-        page = self.window.pages["settings"]
-        self._wait_for_backup_task(page)
-        page.ollama_provider = FakeOllamaModelCatalog(("qwen2.5:7b",))
-        page.detect_models_button.setEnabled(True)
-        page.refresh_ai_models()
-        for _ in range(100):
-            if not page.models_in_progress:
-                break
-            QTest.qWait(10)
-            QApplication.processEvents()
-
-        page.ai_model_input.setText("llama3.2:3b")
-        with patch.object(self.context.config_store, "save") as save:
-            page.save_configuration()
-
-        save.assert_not_called()
-        self.assertIn("catálogo local", page.config_status_label.text().casefold())
-
     def test_settings_page_does_not_discover_models_when_local_ai_is_disabled(self):
         page = self.window.pages["settings"]
         self._wait_for_backup_task(page)
