@@ -35,6 +35,15 @@ class ProductBrandingSeparationTests(unittest.TestCase):
         self.assertIn("QLabel#pageTitle", stylesheet)
         self.assertNotIn("#1F3864", stylesheet)
 
+    def test_product_theme_styles_forms_tables_and_accessible_controls(self):
+        stylesheet = build_stylesheet()
+
+        self.assertIn("QGroupBox", stylesheet)
+        self.assertIn("QTableWidget", stylesheet)
+        self.assertIn("QHeaderView::section", stylesheet)
+        self.assertIn("QScrollBar:vertical", stylesheet)
+        self.assertIn("QPushButton:focus", stylesheet)
+
     def test_sidebar_identifies_orquestador_without_customer_logo(self):
         identity = self.window.findChild(QLabel, "productIdentity")
 
