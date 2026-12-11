@@ -4,6 +4,13 @@ from .dataset import Dataset, DatasetBuildError, DatasetBuilder, DatasetColumn, 
 from .headers import HeaderCandidate, HeaderDetection, HeaderDetector
 from .profiling import ColumnProfile, DatasetProfile, DatasetProfiler
 from .quality import DataQualityAnalyzer, DataQualityFinding, DataQualityReport
+from .preparation import (
+    DatasetPreparationService,
+    PreparationError,
+    PreparationResult,
+    PreparationStatus,
+    SheetPreparation,
+)
 from .reader import (
     IngestionError,
     IngestionIntegrityError,
@@ -21,6 +28,11 @@ from .semantic_mapping import (
 
 __all__ = [
     "Dataset",
+    "DatasetPreparationService",
+    "PreparationError",
+    "PreparationResult",
+    "PreparationStatus",
+    "SheetPreparation",
     "DatasetBuildError",
     "DatasetBuilder",
     "DatasetColumn",
