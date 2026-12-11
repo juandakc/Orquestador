@@ -1,7 +1,5 @@
 """Revisión BI y ciclo de vista previa/aprobación de informes."""
 
-from ui.table_style import configure_data_table
-
 from PySide6.QtCore import QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
@@ -26,6 +24,7 @@ from core.reporting.errors import (
     StaleReportPreviewError,
 )
 from core.reporting.models import ReportFormat
+from ui.table_style import configure_data_table
 
 
 REPORT_FORMATS = {
