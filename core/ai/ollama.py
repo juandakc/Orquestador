@@ -175,19 +175,25 @@ class OllamaProvider:
             raise AIProviderResponseError("Ollama devolvió un catálogo inválido.") from None
 
         if not isinstance(models, list) or len(models) > _MAX_MODEL_CATALOG_ENTRIES:
-            raise AIProviderResponseError("El catálogo de modelos no cumple el formato esperado.")
+            raise AIProviderResponseError(
+                "El catálogo de modelos no cumple el formato esperado."
+            )
 
         names = []
+        seen = set()
         for model in models:
             if not isinstance(model, dict):
-                raise AIProviderResponseError("El catálogo contiene una entrada inválida.")
+                raise AIProviderResponseError(
+                    "El catálogo contiene una entrada inválida."
+                )
             name = model.get("name")
             if not isinstance(name, str) or not _MODEL_PATTERN.fullmatch(name):
                 raise AIProviderResponseError(
-                "El catálogo contiene un identificador de modelo inválido."
-            )
-            if name not in names:
+                    "El catálogo contiene un identificador de modelo inválido."
+                )
+            if name not in seen:
                 names.append(name)
+                seen.add(name)
         return tuple(names)
 
     def complete(self, call: ProviderCall) -> ProviderResponse:
