@@ -20,7 +20,7 @@ La documentación de continuidad está en:
 
 ## Estado actual
 
-El repositorio está en construcción por fases. Las implementaciones recientes están organizadas en PRs apilados en borrador; **no deben confundirse con código integrado a `main`**. La interfaz PySide6 tiene un shell funcional y algunas páginas iniciales, pero Análisis, Informes, Historial y Configuración todavía tienen áreas placeholder. Consulta siempre [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) y los PRs antes de declarar una capacidad terminada.
+El repositorio está en construcción por fases. Las implementaciones recientes están organizadas en PRs apilados en borrador; **no deben confundirse con código integrado a `main`**. En la cadena abierta hasta el PR #24 existen flujos funcionales de preparación, análisis, informes, historial y gestión de respaldos en PySide6. Esto no significa que las 14 especificaciones estén completas: el Gateway de IA, la orquestación modular, la configuración de usuario y la eliminación controlada siguen pendientes o parciales. Consulta siempre [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) y los PRs antes de declarar una capacidad terminada.
 
 ## Alcance V1
 
