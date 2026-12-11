@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from dataclasses import replace
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -120,11 +121,20 @@ class HistoryPageTests(unittest.TestCase):
         self.assertEqual(window.pages["history"].run_table.rowCount(), 1)
 
         window.pages["analysis"].analysis_completed.emit(self.workflow_result)
-        window.pages["reports"].report_finalized.emit(self.artifact)
+        second_path = self.paths.reports_dir / "informe-ventana.pdf"
+        second_path.write_bytes(b"Informe final desde ventana")
+        second_artifact = replace(
+            self.artifact,
+            artifact_id="history-report-002",
+            title="Informe registrado desde ventana",
+            path=second_path,
+            sha256=hashlib.sha256(second_path.read_bytes()).hexdigest(),
+        )
+        window.pages["reports"].report_finalized.emit(second_artifact)
 
-        self.assertEqual(window.pages["history"].report_table.rowCount(), 1)
+        self.assertEqual(window.pages["history"].report_table.rowCount(), 2)
         stored = self.context.work_history.list_report_artifacts(self.project.id)
-        self.assertEqual(stored[0].id, self.artifact.artifact_id)
+        self.assertIn(second_artifact.artifact_id, {item.id for item in stored})
 
     def test_history_page_has_a_clear_empty_state_without_a_project(self):
         empty = HistoryPage(self.context.work_history)
