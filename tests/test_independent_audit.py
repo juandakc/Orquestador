@@ -168,6 +168,7 @@ class IndependentAuditEngineTests(unittest.TestCase):
             sheet_name="pagos",
             row_count=4,
             blank_row_count=0,
+            source_sha256=self.dataset.source_sha256,
             findings=(
                 DataQualityFinding(
                     code="unknown_condition",
