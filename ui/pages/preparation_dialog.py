@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from core.ingestion.preparation import PreparationStatus
 from core.ingestion.semantic_mapping import ColumnMapping
+from ui.table_style import configure_data_table
 
 
 SEMANTIC_TYPES = (
@@ -71,6 +72,7 @@ class PreparationDialog(QDialog):
         self.profile_label.setWordWrap(True)
         self.quality_list = QListWidget()
         self.mapping_table = QTableWidget(0, 6)
+        configure_data_table(self.mapping_table)
         self.mapping_table.setHorizontalHeaderLabels(
             ("Columna fuente", "Nombre semántico", "Tipo", "Rol", "Moneda ISO", "Confirmar")
         )
