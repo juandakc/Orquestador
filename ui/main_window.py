@@ -139,6 +139,8 @@ class MainWindow(QMainWindow):
         self.page_title.setObjectName("pageTitle")
         self.project_summary = QLabel("Sin proyecto seleccionado")
         self.project_summary.setObjectName("muted")
+        self.project_summary.setWordWrap(True)
+        self.project_summary.setMaximumWidth(360)
         topbar_layout.addWidget(self.page_title)
         topbar_layout.addStretch(1)
         topbar_layout.addWidget(self.project_summary)
@@ -260,9 +262,9 @@ class MainWindow(QMainWindow):
         self.context_status.setText(
             "Estado: proyecto listo" if project else "Estado: esperando proyecto"
         )
-        self.project_summary.setText(
-            project.name if project else "Sin proyecto seleccionado"
-        )
+        summary = project.name if project else "Sin proyecto seleccionado"
+        self.project_summary.setText(summary)
+        self.project_summary.setToolTip(summary)
 
     def _on_source_file_selected(self, source_file):
         self.current_source_file = source_file
