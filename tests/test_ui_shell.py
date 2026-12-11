@@ -351,6 +351,19 @@ class DesktopShellTests(unittest.TestCase):
         self.assertTrue(saved.logs_local_only)
         self.assertIn("Configuración guardada", page.config_status_label.text())
 
+    def test_settings_page_rejects_invalid_local_model_identifiers(self):
+        page = self.window.pages["settings"]
+        self._wait_for_backup_task(page)
+        page.ai_model_input.setText("qwen 2.5:7b")
+
+        self.assertFalse(page.ai_model_input.hasAcceptableInput())
+        with patch.object(self.context.config_store, "save") as save:
+            page.save_configuration()
+
+        save.assert_not_called()
+        self.assertEqual(self.context.config_store.load().ai_model, "")
+        self.assertIn("identificador del modelo", page.config_status_label.text().casefold())
+
     def test_settings_page_surfaces_configuration_persistence_errors(self):
         page = self.window.pages["settings"]
         self._wait_for_backup_task(page)
