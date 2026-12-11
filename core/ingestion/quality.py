@@ -26,6 +26,7 @@ class DataQualityReport:
     blank_row_count: int
     findings: tuple[DataQualityFinding, ...]
     quality_score: Decimal | None = None
+    source_sha256: str | None = None
 
 
 class DataQualityAnalyzer:
@@ -179,4 +180,5 @@ class DataQualityAnalyzer:
             blank_row_count=profile.blank_row_count,
             findings=tuple(findings),
             quality_score=None,
+            source_sha256=dataset.source_sha256,
         )
