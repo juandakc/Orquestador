@@ -55,6 +55,7 @@ La ventana principal aplica estos puntos de adaptación en función del ancho di
 - Por debajo de 980 px: reduce la barra lateral a navegación con iconos, oculta el pie y sustituye el nombre de producto por un monograma; conserva tooltips y nombres accesibles. También oculta el resumen de proyecto de la barra superior.
 - El tamaño mínimo inicial de la ventana es 860 × 600 px.
 - El workspace está contenido en un área desplazable, con desplazamiento vertical y horizontal cuando el contenido lo requiere.
+- El diálogo de preparación permite desplazamiento del contenido, mantiene las acciones principales fuera del área desplazable y admite un tamaño mínimo de 760 × 560 px.
 
 Estos puntos son el primer nivel de adaptación del shell, no una certificación de que todas las pantallas estén terminadas para cualquier tamaño o densidad DPI. Cada pantalla y sus tablas, formularios y estados vacíos deben seguir pasando pruebas con contenido largo y ventanas pequeñas.
 
