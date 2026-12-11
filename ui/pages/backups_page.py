@@ -365,14 +365,18 @@ class BackupsPage(QWidget):
                 "en el catálogo; selecciona uno disponible o corrige el identificador."
             )
         else:
+            model_count = len(models)
+            model_label = (
+                "modelo local disponible."
+                if model_count == 1
+                else "modelos locales disponibles."
+            )
             self.model_discovery_status.setText(
-                f"{len(models)} modelo(s) local(es) disponible(s)."
+                f"{model_count} {model_label}"
             )
 
     def _on_models_failed(self, message):
-        self.model_discovery_status.setText(
-            f"No se pudo consultar el catálogo local: {message}"
-        )
+        self.model_discovery_status.setText(message)
 
     def _on_models_finished(self):
         task = self._models_task
