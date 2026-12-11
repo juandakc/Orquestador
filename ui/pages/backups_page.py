@@ -202,7 +202,7 @@ class BackupsPage(QWidget):
         model_controls_layout.setContentsMargins(0, 0, 0, 0)
         model_controls_layout.addWidget(self.ai_model_combo, 1)
         self.detect_models_button = QPushButton("Detectar modelos")
-        self.detect_models_button.setEnabled(self.ollama_provider is not None)
+        self.detect_models_button.setEnabled(self._can_discover_models())
         model_controls_layout.addWidget(self.detect_models_button)
         config_form.addRow("Modelo local de IA", model_controls)
         self.model_discovery_status = QLabel(
@@ -300,7 +300,24 @@ class BackupsPage(QWidget):
     def models_in_progress(self) -> bool:
         return self._models_task is not None and self._models_task.isRunning()
 
+    def _can_discover_models(self) -> bool:
+        return (
+            self.ollama_provider is not None
+            and self.runtime_config.local_ai_enabled
+            and self.runtime_config.ai_provider_id == "ollama"
+        )
+
     def refresh_ai_models(self):
+        if not self.runtime_config.local_ai_enabled:
+            self.model_discovery_status.setText(
+                "La IA local está desactivada en la configuración."
+            )
+            return None
+        if self.runtime_config.ai_provider_id != "ollama":
+            self.model_discovery_status.setText(
+                "Selecciona Ollama como proveedor para consultar modelos locales."
+            )
+            return None
         if self.ollama_provider is None:
             self.model_discovery_status.setText(
                 "La detección de modelos locales no está configurada."
@@ -349,7 +366,7 @@ class BackupsPage(QWidget):
     def _on_models_finished(self):
         task = self._models_task
         self._models_task = None
-        self.detect_models_button.setEnabled(self.ollama_provider is not None)
+        self.detect_models_button.setEnabled(self._can_discover_models())
         if task is not None:
             task.deleteLater()
 
@@ -407,6 +424,7 @@ class BackupsPage(QWidget):
             return
 
         self.runtime_config = updated
+        self.detect_models_button.setEnabled(self._can_discover_models())
         self.security_summary_label.setText(self._security_summary(updated))
         self.config_status_label.setText("Configuración guardada.")
 
