@@ -398,6 +398,31 @@ class IndependentAuditEngineTests(unittest.TestCase):
         self.assertEqual(report.status, AuditStatus.FAILED)
         self.assertTrue(any(finding.code == "ROW_COUNT_RECONCILIATION_FAILED" for finding in report.findings))
 
+    def test_audit_fails_with_row_evidence_when_filter_source_value_is_invalid(self):
+        dataset = replace(
+            self.dataset,
+            rows=(
+                self.dataset.rows[0],
+                replace(self.dataset.rows[1], values=("Sur", "no válido", "A-02")),
+                *self.dataset.rows[2:],
+            ),
+        )
+        request = replace(
+            self.request,
+            include_grand_total=False,
+            filters=(FilterCondition("column_0002", FilterOperator.EQUALS, Decimal("250.50")),),
+        )
+
+        report = self.auditor.audit(dataset, self.mappings, request, self.analysis)
+
+        finding = next(
+            finding for finding in report.findings
+            if finding.code == "FILTER_RECOMPUTATION_FAILED"
+        )
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertEqual(finding.affected_row_numbers, (3,))
+        self.assertEqual(finding.column_id, "column_0002")
+
     def test_audit_reapplies_filter_instead_of_trusting_analysis_result(self):
         request = replace(
             self.request,
