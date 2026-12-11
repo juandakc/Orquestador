@@ -216,6 +216,10 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertIsInstance(page, BackupsPage)
         self.assertEqual(page.backup_table.rowCount(), 2)
+        for row in range(page.backup_table.rowCount()):
+            tooltip = page.backup_table.item(row, 4).toolTip()
+            self.assertEqual(tooltip, "Archivo de respaldo almacenado localmente.")
+            self.assertNotIn(str(self.paths.root), tooltip)
         self.assertIn(
             "Manual",
             {page.backup_table.item(row, 2).text() for row in range(2)},
@@ -378,6 +382,11 @@ class DesktopShellTests(unittest.TestCase):
         )
         page.backup_table.selectRow(invalid_row)
         self.assertFalse(page.restore_button.isEnabled())
+        integrity_tooltip = page.backup_table.item(invalid_row, 3).toolTip()
+        self.assertEqual(
+            integrity_tooltip,
+            "El archivo no superó la verificación de integridad.",
+        )
 
     @staticmethod
     def _wait_for_backup_task(page):
