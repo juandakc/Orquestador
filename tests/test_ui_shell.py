@@ -134,7 +134,7 @@ class DesktopShellTests(unittest.TestCase):
                     table.verticalScrollMode(),
                     QAbstractItemView.ScrollMode.ScrollPerPixel,
                 )
-                self.assertFalse(table.verticalHeader().isVisible())
+                self.assertTrue(table.verticalHeader().isHidden())
 
     def test_navigation_changes_the_active_workspace_page(self):
         self.window.navigate("analysis")
