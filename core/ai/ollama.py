@@ -22,7 +22,12 @@ from .errors import (
 
 
 OLLAMA_CHAT_URL = "http://127.0.0.1:11434/api/chat"
-_MODEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}\Z")
+OLLAMA_TAGS_URL = "http://127.0.0.1:11434/api/tags"
+_MAX_MODEL_CATALOG_BYTES = 64 * 1024
+_MAX_MODEL_CATALOG_ENTRIES = 256
+_MODEL_CATALOG_TIMEOUT_SECONDS = 5.0
+OLLAMA_MODEL_NAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}"
+_MODEL_PATTERN = re.compile(rf"{OLLAMA_MODEL_NAME_PATTERN}\Z")
 _MAX_RESPONSE_ENVELOPE_BYTES = 8192
 
 
@@ -40,6 +45,14 @@ def _rechazar_valor_no_finito(value):
 
 
 class OllamaTransport(Protocol):
+    def get(
+        self,
+        url: str,
+        timeout_seconds: float,
+        max_response_bytes: int,
+    ) -> bytes:
+        """Consulta el catálogo local sin enviar contenido del usuario."""
+
     def post(
         self,
         url: str,
@@ -59,6 +72,23 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 class UrllibOllamaTransport:
     """Transporte HTTP local que ignora proxies del entorno."""
+
+    def get(
+        self,
+        url: str,
+        timeout_seconds: float,
+        max_response_bytes: int,
+    ) -> bytes:
+        request = urllib.request.Request(url, method="GET")
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            _NoRedirectHandler(),
+        )
+        with opener.open(request, timeout=timeout_seconds) as response:
+            payload = response.read(max_response_bytes + 1)
+        if len(payload) > max_response_bytes:
+            raise AIOutputLimitError("El catálogo de modelos excede el límite permitido.")
+        return payload
 
     def post(
         self,
@@ -90,6 +120,91 @@ class OllamaProvider:
 
     def __init__(self, transport: OllamaTransport | None = None) -> None:
         self._transport = transport or UrllibOllamaTransport()
+
+    def list_models(self) -> tuple[str, ...]:
+        """Devuelve nombres validados de modelos instalados en Ollama local."""
+        try:
+            response_body = self._transport.get(
+                OLLAMA_TAGS_URL,
+                _MODEL_CATALOG_TIMEOUT_SECONDS,
+                _MAX_MODEL_CATALOG_BYTES,
+            )
+        except AIOutputLimitError:
+            raise AIOutputLimitError(
+                "El catálogo de modelos excede el límite permitido."
+            ) from None
+        except AIProviderError:
+            raise AIProviderUnavailableError(
+                "Ollama no está disponible en este equipo."
+            ) from None
+        except (TimeoutError, socket.timeout):
+            raise AIProviderTimeoutError(
+                "Ollama no respondió al consultar los modelos locales."
+            ) from None
+        except urllib.error.HTTPError:
+            raise AIProviderError(
+                "Ollama rechazó la consulta del catálogo local."
+            ) from None
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+                raise AIProviderTimeoutError(
+                    "Ollama no respondió al consultar los modelos locales."
+                ) from None
+            raise AIProviderUnavailableError(
+                "Ollama no está disponible en este equipo."
+            ) from None
+        except OSError:
+            raise AIProviderUnavailableError(
+                "Ollama no está disponible en este equipo."
+            ) from None
+        except Exception:
+            raise AIProviderUnavailableError(
+                "Ollama no está disponible en este equipo."
+            ) from None
+
+        if not isinstance(response_body, bytes):
+            raise AIProviderResponseError("Ollama devolvió un catálogo inválido.")
+        if len(response_body) > _MAX_MODEL_CATALOG_BYTES:
+            raise AIOutputLimitError("El catálogo de modelos excede el límite permitido.")
+
+        try:
+            response = json.loads(
+                response_body.decode("utf-8"),
+                object_pairs_hook=_objeto_sin_claves_duplicadas,
+                parse_constant=_rechazar_valor_no_finito,
+            )
+            models = response["models"]
+        except (
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+            KeyError,
+            TypeError,
+            ValueError,
+            RecursionError,
+        ):
+            raise AIProviderResponseError("Ollama devolvió un catálogo inválido.") from None
+
+        if not isinstance(models, list) or len(models) > _MAX_MODEL_CATALOG_ENTRIES:
+            raise AIProviderResponseError(
+                "El catálogo de modelos no cumple el formato esperado."
+            )
+
+        names = []
+        seen = set()
+        for model in models:
+            if not isinstance(model, dict):
+                raise AIProviderResponseError(
+                    "El catálogo contiene una entrada inválida."
+                )
+            name = model.get("name")
+            if not isinstance(name, str) or not _MODEL_PATTERN.fullmatch(name):
+                raise AIProviderResponseError(
+                    "El catálogo contiene un identificador de modelo inválido."
+                )
+            if name not in seen:
+                names.append(name)
+                seen.add(name)
+        return tuple(names)
 
     def complete(self, call: ProviderCall) -> ProviderResponse:
         call.cancellation.raise_if_cancelled()

@@ -6,10 +6,14 @@
 gateway, and a local Ollama adapter. `ApplicationContext` composes the gateway
 with the persisted runtime configuration. This foundation does not add
 specialized agents, an agent orchestrator, external provider implementations,
-or AI settings controls in the desktop UI.
+or external-consent UI in the desktop application.
 
-The existing agent runtime is not migrated in this phase. Its provider calls
-remain separate until a later integration task.
+The legacy agent implementations in `core/agent_runtime.py` and
+`core/agents.py` remain in the repository but are not instantiated by the
+`app.main() -> ApplicationContext -> MainWindow` startup path in this
+implementation branch. They
+must not be reintroduced into new workflows; any future migration or removal
+requires a reference audit and regression tests.
 
 ## Provider and configuration boundary
 
@@ -19,6 +23,13 @@ to version 2 with `ollama` selected and no model preselected. The Ollama adapter
 connects only to `127.0.0.1`, disables proxy use and HTTP redirects, and bounds
 request/response sizes and request timeout. Redirects are rejected so a local
 service cannot redirect prompt-bearing requests to another host.
+
+The installed-model catalog uses only the fixed local GET endpoint
+`http://127.0.0.1:11434/api/tags`. It sends no user content, ignores environment
+proxies, blocks redirects, uses a 5-second timeout, and accepts at most 64 KiB
+and 256 model entries. The JSON response and every model identifier are
+validated before the catalog is shown. Settings performs discovery on a worker
+thread; discovery is disabled when local AI is disabled or another provider is selected. Manual analysis remains available if Ollama is offline.
 
 External providers are disabled by default. Enabling them in configuration is
 not sufficient to send data: every external call also requires an injected
@@ -91,7 +102,8 @@ as clarification questions, which prevent approval. The model cannot enable a
 blocked capability, execute code, or access files, the database, or the
 operating system.
 
-The local model name is selected in Settings through `RuntimeConfig.ai_model`;
-there is no automatic model discovery. Ollama requests use the existing bounded
-local transport. Cancellation is cooperative and cannot interrupt an HTTP
-request already blocked in the current Ollama transport.
+The local model name is selected in Settings through `RuntimeConfig.ai_model`.
+Settings validates its identifier format and can asynchronously discover
+installed local models through the bounded catalog endpoint. Ollama generation
+requests use the existing bounded local transport. Cancellation is cooperative
+and cannot interrupt an HTTP request already blocked in the current transport.

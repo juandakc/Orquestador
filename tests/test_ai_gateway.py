@@ -4,7 +4,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from core.ai import (
     AIExternalAuthorizationError,
@@ -13,6 +13,7 @@ from core.ai import (
     AIOutputLimitError,
     AIProviderConfigurationError,
     AIProviderError,
+    AIProviderResponseError,
     AIProviderTimeoutError,
     AIProviderUnavailableError,
     AIRequest,
@@ -54,6 +55,19 @@ class FakeTransport:
 
     def post(self, url, body, timeout_seconds, max_response_bytes):
         self.calls.append((url, body, timeout_seconds, max_response_bytes))
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+
+class FakeCatalogTransport:
+    def __init__(self, response=None, error=None):
+        self.response = response or b'{"models":[{"name":"qwen2.5:7b"}]}'
+        self.error = error
+        self.calls = []
+
+    def get(self, url, timeout_seconds, max_response_bytes):
+        self.calls.append((url, timeout_seconds, max_response_bytes))
         if self.error is not None:
             raise self.error
         return self.response
@@ -107,6 +121,80 @@ class AIGatewayTests(unittest.TestCase):
         self.assertEqual(url, "http://127.0.0.1:11434/api/chat")
         self.assertEqual(json.loads(body)["model"], "qwen2.5:7b")
         self.assertEqual(transport.calls[0][2], 180.0)
+
+    def test_ollama_provider_lists_installed_models_from_local_catalog(self):
+        transport = FakeCatalogTransport(
+            b'{"models":[{"name":"qwen2.5:7b"},{"name":"llama3.2:3b"}]}'
+        )
+        provider = OllamaProvider(transport=transport)
+
+        models = provider.list_models()
+
+        self.assertEqual(models, ("qwen2.5:7b", "llama3.2:3b"))
+        self.assertEqual(len(transport.calls), 1)
+        url, timeout_seconds, max_response_bytes = transport.calls[0]
+        self.assertEqual(url, "http://127.0.0.1:11434/api/tags")
+        self.assertLessEqual(timeout_seconds, 10)
+        self.assertGreater(max_response_bytes, 0)
+
+    def test_ollama_provider_rejects_malformed_model_catalog(self):
+        transport = FakeCatalogTransport(
+            b'{"models":[{"name":"qwen 2.5:7b"}]}'
+        )
+        provider = OllamaProvider(transport=transport)
+
+        with self.assertRaises(AIProviderResponseError):
+            provider.list_models()
+
+    def test_ollama_provider_enforces_catalog_size_limit(self):
+        provider = OllamaProvider(
+            transport=FakeCatalogTransport(b" " * (64 * 1024 + 1))
+        )
+
+        with self.assertRaises(AIOutputLimitError):
+            provider.list_models()
+
+    def test_ollama_provider_rejects_catalog_with_too_many_models(self):
+        models = [{"name": f"model-{index}"} for index in range(257)]
+        provider = OllamaProvider(
+            transport=FakeCatalogTransport(
+                json.dumps({"models": models}).encode("utf-8")
+            )
+        )
+
+        with self.assertRaises(AIProviderResponseError):
+            provider.list_models()
+
+    def test_ollama_provider_rejects_duplicate_catalog_keys(self):
+        provider = OllamaProvider(
+            transport=FakeCatalogTransport(
+                b'{"models":[],"models":[{"name":"qwen2.5:7b"}]}'
+            )
+        )
+
+        with self.assertRaises(AIProviderResponseError):
+            provider.list_models()
+
+    def test_ollama_provider_does_not_leak_transport_exception_details(self):
+        marker = "PRIVATE_LOCAL_TRANSPORT_DETAIL"
+        provider = OllamaProvider(
+            transport=FakeCatalogTransport(
+                error=AIProviderUnavailableError(marker)
+            )
+        )
+
+        with self.assertRaises(AIProviderUnavailableError) as raised:
+            provider.list_models()
+
+        self.assertNotIn(marker, str(raised.exception))
+
+    def test_ollama_provider_normalizes_catalog_transport_failures(self):
+        provider = OllamaProvider(
+            transport=FakeCatalogTransport(error=urllib.error.URLError("private detail"))
+        )
+
+        with self.assertRaises(AIProviderUnavailableError):
+            provider.list_models()
 
     def test_ollama_unavailable_is_a_controlled_provider_error(self):
         provider = OllamaProvider(
@@ -406,6 +494,47 @@ class AIGatewayTests(unittest.TestCase):
                         f"{path} imports the AI gateway",
                     )
 
+
+    def test_ollama_catalog_transport_ignores_proxies_and_blocks_redirects(self):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = (
+            b'{"models":[{"name":"qwen2.5:7b"}]}'
+        )
+        with patch("core.ai.ollama.urllib.request.build_opener") as build_opener:
+            build_opener.return_value.open.return_value = response
+
+            result = ollama_module.UrllibOllamaTransport().get(
+                "http://127.0.0.1:11434/api/tags",
+                5,
+                1024,
+            )
+
+        self.assertEqual(result, b'{"models":[{"name":"qwen2.5:7b"}]}')
+        response.__enter__.return_value.read.assert_called_once_with(1025)
+        handlers = build_opener.call_args.args
+        proxy_handlers = [
+            handler
+            for handler in handlers
+            if isinstance(handler, urllib.request.ProxyHandler)
+        ]
+        redirect_handlers = [
+            handler
+            for handler in handlers
+            if isinstance(handler, urllib.request.HTTPRedirectHandler)
+        ]
+        self.assertEqual(len(proxy_handlers), 1)
+        self.assertEqual(proxy_handlers[0].proxies, {})
+        self.assertEqual(len(redirect_handlers), 1)
+        self.assertIsNone(
+            redirect_handlers[0].redirect_request(
+                urllib.request.Request("http://127.0.0.1:11434/api/tags"),
+                None,
+                302,
+                "Found",
+                {},
+                "http://example.com/api/tags",
+            )
+        )
 
     def test_ollama_transport_blocks_http_redirects(self):
         with patch("core.ai.ollama.urllib.request.build_opener") as build_opener:

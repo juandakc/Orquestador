@@ -2,6 +2,7 @@ import os
 import sqlite3
 import tempfile
 import time
+from dataclasses import replace
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -21,6 +22,19 @@ from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
 from ui.main_window import MainWindow
 from ui.pages.backups_page import BackupsPage, _BackupTask
+
+
+class FakeOllamaModelCatalog:
+    def __init__(self, models=None, error=None):
+        self.models = tuple(models or ())
+        self.error = error
+        self.calls = 0
+
+    def list_models(self):
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return self.models
 
 
 class DesktopShellTests(unittest.TestCase):
@@ -350,6 +364,101 @@ class DesktopShellTests(unittest.TestCase):
         self.assertTrue(saved.require_external_approval_per_operation)
         self.assertTrue(saved.logs_local_only)
         self.assertIn("Configuración guardada", page.config_status_label.text())
+
+    def test_settings_page_discovers_and_selects_installed_local_models(self):
+        page = self.window.pages["settings"]
+        self.assertEqual(
+            page.detect_models_button.accessibleName(),
+            "Detectar modelos locales de Ollama",
+        )
+        self.assertEqual(
+            page.ai_model_combo.accessibleName(),
+            "Modelo local de IA",
+        )
+        self.assertIn("servicio local", page.detect_models_button.toolTip())
+        page.ollama_provider = FakeOllamaModelCatalog(
+            ("qwen2.5:7b", "llama3.2:3b")
+        )
+        page.detect_models_button.setEnabled(True)
+        page.ai_model_input.setText("qwen2.5:7b")
+
+        page.refresh_ai_models()
+        for _ in range(100):
+            if not page.models_in_progress:
+                break
+            QTest.qWait(10)
+            QApplication.processEvents()
+
+        self.assertFalse(page.models_in_progress)
+        self.assertEqual(
+            [page.ai_model_combo.itemText(index) for index in range(page.ai_model_combo.count())],
+            ["qwen2.5:7b", "llama3.2:3b"],
+        )
+        self.assertEqual(page.ai_model_input.text(), "qwen2.5:7b")
+        self.assertIn("2 modelo", page.model_discovery_status.text())
+
+    def test_settings_page_does_not_discover_models_when_local_ai_is_disabled(self):
+        page = self.window.pages["settings"]
+        self._wait_for_backup_task(page)
+        provider = FakeOllamaModelCatalog(("qwen2.5:7b",))
+        page.ollama_provider = provider
+        page.runtime_config = replace(
+            page.runtime_config,
+            local_ai_enabled=False,
+        )
+        page.detect_models_button.setEnabled(False)
+
+        result = page.refresh_ai_models()
+
+        self.assertIsNone(result)
+        self.assertEqual(provider.calls, 0)
+        self.assertFalse(page.detect_models_button.isEnabled())
+        self.assertIn("IA local está desactivada", page.model_discovery_status.text())
+
+    def test_settings_page_shows_safe_feedback_when_ollama_is_unavailable(self):
+        page = self.window.pages["settings"]
+        marker = "PRIVATE_LOCAL_ENDPOINT_DETAIL"
+        page.ollama_provider = FakeOllamaModelCatalog(
+            error=RuntimeError(marker)
+        )
+        page.detect_models_button.setEnabled(True)
+
+        page.refresh_ai_models()
+        for _ in range(100):
+            if not page.models_in_progress:
+                break
+            QTest.qWait(10)
+            QApplication.processEvents()
+
+        self.assertFalse(page.models_in_progress)
+        self.assertNotIn(marker, page.model_discovery_status.text())
+        self.assertIn("Verifica que Ollama esté iniciado", page.model_discovery_status.text())
+
+    def test_main_window_does_not_close_while_model_discovery_is_running(self):
+        self._wait_for_backup_task(self.window.pages["settings"])
+
+        class RunningTask:
+            def isRunning(self):
+                return True
+
+        page = self.window.pages["settings"]
+        page._models_task = RunningTask()
+        try:
+            with patch("ui.main_window.QMessageBox.information") as information:
+                self.window.close()
+
+            information.assert_called_once()
+            self.assertEqual(
+                information.call_args.args[1],
+                "Consulta de modelos en curso",
+            )
+        finally:
+            page._models_task = None
+
+    def test_settings_page_receives_the_local_ollama_model_catalog_provider(self):
+        page = self.window.pages["settings"]
+
+        self.assertIs(page.ollama_provider, self.context.ollama_provider)
 
     def test_settings_page_rejects_invalid_local_model_identifiers(self):
         page = self.window.pages["settings"]

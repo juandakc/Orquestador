@@ -181,6 +181,7 @@ class MainWindow(QMainWindow):
                 self.context.backup_service,
                 self.context.config_store,
                 manual_backups_enabled=self.context.config.backup_manual_enabled,
+                ollama_provider=self.context.ollama_provider,
             ),
         }
         for page in self.pages.values():
@@ -408,6 +409,14 @@ class MainWindow(QMainWindow):
                 self,
                 "Operación de respaldos en curso",
                 "Espera a que termine la operación de respaldos antes de cerrar.",
+            )
+            event.ignore()
+            return
+        if self.pages["settings"].models_in_progress:
+            QMessageBox.information(
+                self,
+                "Consulta de modelos en curso",
+                "Espera a que termine la consulta de modelos locales antes de cerrar.",
             )
             event.ignore()
             return
