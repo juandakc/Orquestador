@@ -47,3 +47,8 @@ socket timeout bounds that wait.
 The Gateway is not imported by analytics modules. Deterministic calculations,
 independent audit, and reportability are unchanged. Integration with agents and
 the desktop consent UI is a follow-up phase.
+
+The result of the deep audit is maintained in
+[AI_GATEWAY_AUDIT.md](AI_GATEWAY_AUDIT.md). It records the active agent runtime
+integration gap and the parser/configuration boundary findings corrected after
+the audit.

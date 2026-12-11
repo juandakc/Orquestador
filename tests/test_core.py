@@ -595,6 +595,28 @@ class Pruebas(unittest.TestCase):
         self.assertEqual(cliente.payload["messages"][-2]["role"], "assistant")
         self.assertIn("Corrige el título.", cliente.payload["messages"][-1]["content"])
 
+    def test_ollama_rechaza_respuestas_json_duplicadas_o_no_finitas(self):
+        fuente = Fuente(
+            self.tmp / "erp.xlsx",
+            ("Cliente",),
+            ({"Cliente": "CLIENTE DE PRUEBA"},),
+            frozenset(),
+            frozenset(),
+        )
+
+        class OllamaDuplicado(OllamaLocal):
+            def _request_json(self, endpoint, payload=None):
+                return {"message": {"content": '{"titulo":"A","titulo":"B","modo":"detail"}'}}
+
+        class OllamaNoFinito(OllamaLocal):
+            def _request_json(self, endpoint, payload=None):
+                return {"message": {"content": '{"titulo":"A","modo":"detail","valor":NaN}'}}
+
+        with self.assertRaises(ErrorAgentesFlexible):
+            OllamaDuplicado().planificar("qwen2.5:7b", "Detalle por cliente.", fuente)
+        with self.assertRaises(ErrorAgentesFlexible):
+            OllamaNoFinito().planificar("qwen2.5:7b", "Detalle por cliente.", fuente)
+
     def test_planificador_reintenta_si_omite_calculos_o_devuelve_filtros_invalidos(self):
         fuente = Fuente(
             self.tmp / "erp.xlsx",

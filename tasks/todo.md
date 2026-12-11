@@ -43,3 +43,11 @@ La UI de historial no forma parte de este primer slice de persistencia.
 - [x] Publicar rama y PR borrador #28; GitHub Actions aprobó el SHA `efd0f25d734011d1ee49aec219a833ea0292c63b`.
 - [x] Completar revisión final de seguridad; ninguna vulnerabilidad encontrada.
 - [x] Ejecutar suite local completa; 1 prueba de symlink no pudo ejecutarse por `WinError 1314` y 4 pruebas se omitieron por permisos del entorno.
+
+## Auditoría profunda del AI Gateway
+
+- [x] Auditar PR #28, #29 y #30, sus ramas apiladas y los checks remotos.
+- [x] Añadir pruebas TDD para parsing profundo/configuración, JSON estructurado y respuestas del runtime de agentes.
+- [x] Normalizar errores de parsing JSON y rechazar claves duplicadas y valores no finitos.
+- [ ] Migrar el runtime activo de agentes al `AIGateway`.
+- [ ] Integrar autorización externa humana y cancelable en una fase posterior.

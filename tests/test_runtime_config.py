@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from dataclasses import asdict, replace
 from pathlib import Path
+from unittest.mock import patch
 
 from core.platform.database import SQLiteDatabase
 from core.platform.paths import AppPaths
@@ -119,6 +120,20 @@ class RuntimeConfigTests(unittest.TestCase):
 
         with self.assertRaises(ConfigCorruptionError):
             self.store.load()
+
+    def test_configuration_json_parser_errors_are_normalized_as_corruption(self):
+        database = SQLiteDatabase(self.paths.database_path)
+        with database.connection() as connection:
+            connection.execute(
+                """INSERT INTO app_config(config_key, schema_version, config_json, updated_at)
+                   VALUES ('runtime', 2, '{"ai_provider_id":"ollama"}', '2026-12-10T00:00:00+00:00')"""
+            )
+
+        with patch("core.platform.runtime_config.json.loads", side_effect=RecursionError("deep JSON")):
+            with self.assertRaises(ConfigCorruptionError) as raised:
+                self.store.load()
+
+        self.assertNotIn("deep JSON", str(raised.exception))
 
     def test_unknown_persisted_configuration_fields_are_rejected(self):
         database = SQLiteDatabase(self.paths.database_path)

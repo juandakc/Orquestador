@@ -3,6 +3,7 @@ import json
 import unittest
 import urllib.error
 from pathlib import Path
+from unittest.mock import patch
 
 from core.ai import (
     AIExternalAuthorizationError,
@@ -220,6 +221,20 @@ class AIGatewayTests(unittest.TestCase):
         provider.response = ProviderResponse('{"approved":true,"extra":1}')
         with self.assertRaises(AIResponseValidationError):
             gateway.complete(request(parser=parse_result))
+
+    def test_structured_json_parser_exceptions_are_normalized(self):
+        provider = FakeProvider(
+            "local-test",
+            is_local=True,
+            response=ProviderResponse('{"approved":true}'),
+        )
+        gateway = self.make_gateway(provider, config=settings("local-test"))
+
+        with patch("core.ai.gateway.json.loads", side_effect=RecursionError("deep JSON")):
+            with self.assertRaises(AIResponseValidationError) as raised:
+                gateway.complete(request(parser=lambda value: value["approved"]))
+
+        self.assertNotIn("deep JSON", str(raised.exception))
 
     def test_valid_structured_response_is_returned_as_parsed_data(self):
         provider = FakeProvider(
