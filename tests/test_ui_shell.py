@@ -49,6 +49,38 @@ class DesktopShellTests(unittest.TestCase):
         self.assertEqual(set(self.window.pages), expected)
         self.assertEqual(self.window.navigation_buttons.keys(), expected)
 
+    def test_layout_adapts_to_medium_and_compact_window_widths(self):
+        self.window.show()
+        self.window.resize(1100, 760)
+        QApplication.processEvents()
+
+        self.assertTrue(self.window.context_panel.isHidden())
+        self.assertEqual(self.window.sidebar.width(), 238)
+
+        self.window.resize(900, 680)
+        QApplication.processEvents()
+
+        self.assertTrue(self.window.context_panel.isHidden())
+        self.assertEqual(self.window.sidebar.width(), 76)
+        self.assertEqual(self.window.navigation_buttons["home"].text(), "IN")
+        self.assertEqual(
+            self.window.navigation_buttons["home"].toolTip(),
+            "Inicio",
+        )
+
+    def test_layout_restores_full_navigation_and_context_panel(self):
+        self.window.show()
+        self.window.resize(900, 680)
+        QApplication.processEvents()
+        self.assertTrue(self.window.context_panel.isHidden())
+
+        self.window.resize(1400, 850)
+        QApplication.processEvents()
+
+        self.assertFalse(self.window.context_panel.isHidden())
+        self.assertEqual(self.window.sidebar.width(), 238)
+        self.assertEqual(self.window.navigation_buttons["home"].text(), "Inicio")
+
     def test_navigation_changes_the_active_workspace_page(self):
         self.window.navigate("analysis")
 
