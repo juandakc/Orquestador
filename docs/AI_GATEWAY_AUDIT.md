@@ -61,9 +61,10 @@ no como una regresión de analítica ni como un proveedor externo habilitado.
 - Runtime de agentes: 21 pruebas pasaron.
 - `compileall`: pasó.
 - `git diff --check`: pasó.
-- Suite completa local: 262 pruebas ejecutadas, 258 pasaron, 4 se omitieron por
-  privilegios de enlaces simbólicos de Windows y la suite terminó con un error
-  existente de `WinError 1314` en una prueba de activo corporativo.
+- Suite completa local: 262 pruebas contabilizadas; 257 pasaron, 4 se omitieron
+  por restricciones de privilegios del entorno Windows y 1 terminó con un error
+  de entorno (`WinError 1314`) al crear un enlace simbólico para una prueba de
+  activo corporativo. El error no debe contabilizarse como prueba aprobada.
 - Revisión técnica de seguridad: sin vulnerabilidades explotables adicionales;
   quedó un hallazgo arquitectónico medio por integración pendiente.
 
