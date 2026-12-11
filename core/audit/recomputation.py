@@ -23,6 +23,7 @@ class AuditRecalculator:
         record,
         row_indexes,
         column_indexes,
+        mappings,
         findings,
         *,
         scope,
@@ -90,6 +91,18 @@ class AuditRecalculator:
                 continue
 
             checked += 1
+            expected_currency = (
+                mappings[definition.column_id].currency
+                if definition.operation is not MetricOperation.COUNT
+                and mappings[definition.column_id].semantic_type == "currency"
+                else None
+            )
+            if actual.currency != expected_currency:
+                findings.append(AuditFinding(
+                    "METRIC_CURRENCY_MISMATCH",
+                    FindingSeverity.BLOCKING,
+                    f"La moneda de la métrica {definition.name!r} no coincide con el mapping confirmado.",
+                ))
             if (
                 actual.label != definition.label
                 or actual.operation is not definition.operation
