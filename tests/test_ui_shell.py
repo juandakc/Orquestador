@@ -85,6 +85,30 @@ class DesktopShellTests(unittest.TestCase):
             "Inicio",
         )
 
+    def test_responsive_breakpoints_and_minimum_window_size_are_enforced(self):
+        self.window.show()
+
+        self.window.resize(980, 680)
+        QApplication.processEvents()
+        self.assertEqual(self.window.sidebar.width(), 238)
+
+        self.window.resize(979, 680)
+        QApplication.processEvents()
+        self.assertEqual(self.window.sidebar.width(), 76)
+
+        self.window.resize(1239, 760)
+        QApplication.processEvents()
+        self.assertTrue(self.window.context_panel.isHidden())
+
+        self.window.resize(1240, 760)
+        QApplication.processEvents()
+        self.assertFalse(self.window.context_panel.isHidden())
+
+        self.window.resize(800, 500)
+        QApplication.processEvents()
+        self.assertGreaterEqual(self.window.width(), 860)
+        self.assertGreaterEqual(self.window.height(), 600)
+
     def test_long_project_name_remains_available_in_summary_tooltip(self):
         project_name = "Cierre financiero trimestral y conciliación de cartera"
         project = self.context.projects.create_project(project_name)
