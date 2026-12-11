@@ -16,6 +16,7 @@ from .paths import AppPaths
 from .projects import ProjectService
 from .runtime_config import RuntimeConfig, RuntimeConfigStore
 from .source_files import SourceFileService
+from .work_history import WorkHistoryService
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ class ApplicationContext:
     database: SQLiteDatabase
     projects: ProjectService
     source_files: SourceFileService
+    work_history: WorkHistoryService
     dataset_preparation: DatasetPreparationService
     analytics_engine: AnalysisEngine
     audit_engine: AuditEngine
@@ -43,6 +45,7 @@ class ApplicationContext:
         database = SQLiteDatabase(app_paths.database_path)
         projects = ProjectService(app_paths, database=database)
         source_files = SourceFileService(app_paths, database=database)
+        work_history = WorkHistoryService(app_paths, source_files, database=database)
         dataset_preparation = DatasetPreparationService()
         analytics_engine = AnalysisEngine()
         audit_engine = AuditEngine()
@@ -61,6 +64,7 @@ class ApplicationContext:
             database=database,
             projects=projects,
             source_files=source_files,
+            work_history=work_history,
             dataset_preparation=dataset_preparation,
             analytics_engine=analytics_engine,
             audit_engine=audit_engine,

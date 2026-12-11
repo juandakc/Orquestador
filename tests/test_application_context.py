@@ -35,7 +35,7 @@ class ApplicationContextTests(unittest.TestCase):
         self.assertIsInstance(context.report_generator, ReportGenerator)
         self.assertEqual(context.report_generator.output_root, self.paths.reports_dir)
         self.assertEqual(context.config, RuntimeConfig())
-        self.assertEqual(context.database.schema_version, 3)
+        self.assertEqual(context.database.schema_version, 4)
         self.assertTrue(self.paths.projects_dir.is_dir())
         self.assertTrue(self.paths.backups_dir.is_dir())
         self.assertTrue(self.paths.logs_dir.is_dir())
