@@ -129,8 +129,12 @@ class OllamaProvider:
                 _MODEL_CATALOG_TIMEOUT_SECONDS,
                 _MAX_MODEL_CATALOG_BYTES,
             )
-        except AIProviderError:
+        except AIOutputLimitError:
             raise
+        except AIProviderError:
+            raise AIProviderUnavailableError(
+                "Ollama no está disponible en este equipo."
+            ) from None
         except (TimeoutError, socket.timeout):
             raise AIProviderTimeoutError(
                 "Ollama no respondió al consultar los modelos locales."
