@@ -22,11 +22,17 @@ Todos los PRs de la cadena descrita a continuación se han manejado como borrado
 | #5 | `phase2/data-profiling` | #4 | Perfilado de datasets | Draft; 73 pruebas en checkpoint |
 | #6 | `phase2/semantic-mapping` | #5 | Catálogo de estados y mappings confirmados | Draft; CI reportado exitoso |
 | #7 | `phase2/data-quality` | #6 | Hallazgos de calidad sin descartar registros | Draft; CI reportado exitoso |
-| #14 | `phase4/business-intelligence` | `phase3/analysis-workflow` | BI con hechos/limitaciones desde análisis auditado | Draft; 172 pruebas reportadas |
+| #8 | `phase2/preparation-service` | #7 | Servicio coordinador de preparación, confirmaciones y validación de integridad | Draft; 101 pruebas reportadas |
+| #9 | `phase3/analytics-engine` | #8 | Motor determinista SUM/COUNT/AVERAGE/MIN/MAX, Decimal y linaje | Draft; 115 pruebas reportadas |
+| #10 | `phase3/independent-audit` | #9 | Auditoría independiente, recomputación, conciliación y linaje | Draft; 143 pruebas reportadas |
+| #11 | `refactor/audit-engine-components` | #10 | Separación interna del auditor sin cambio de comportamiento | Draft; 143 pruebas reportadas |
+| #12 | `phase3/analytics-filters` | #11 | Filtros tipados y auditoría independiente de inclusiones/exclusiones | Draft; 155 pruebas reportadas |
+| #13 | `phase3/analysis-workflow` | #12 | Flujo preparación → análisis → auditoría y reportabilidad | Draft; 163 pruebas reportadas |
+| #14 | `phase4/business-intelligence` | #13 | BI con hechos/limitaciones desde análisis auditado | Draft; 172 pruebas reportadas |
 | #15 | `phase4/report-generation` | #14 | Branding, preview, aprobación y XLSX/PDF/PNG/JPG | Draft; 185 pruebas reportadas |
 | #16 | `phase4/desktop-shell` | #15 | Workspace PySide6, proyectos y archivos fuente | Draft; 190 pruebas reportadas |
 
-PRs #8–#13 representan trabajo intermedio de la cadena y no se resumen aquí porque este snapshot no incluye un detalle fiable de sus títulos/alcance. Consultar GitHub antes de reordenar o integrar la cadena.
+La cadena intermedia #8–#13 está documentada en la tabla con su alcance reportado. Consultar siempre los PRs originales para detalles completos, diffs, comentarios y estado de CI antes de reordenar o integrar.
 
 Enlaces:
 - [PR #2](https://github.com/juandakc/Orquestador/pull/2)
@@ -35,6 +41,12 @@ Enlaces:
 - [PR #5](https://github.com/juandakc/Orquestador/pull/5)
 - [PR #6](https://github.com/juandakc/Orquestador/pull/6)
 - [PR #7](https://github.com/juandakc/Orquestador/pull/7)
+- [PR #8](https://github.com/juandakc/Orquestador/pull/8)
+- [PR #9](https://github.com/juandakc/Orquestador/pull/9)
+- [PR #10](https://github.com/juandakc/Orquestador/pull/10)
+- [PR #11](https://github.com/juandakc/Orquestador/pull/11)
+- [PR #12](https://github.com/juandakc/Orquestador/pull/12)
+- [PR #13](https://github.com/juandakc/Orquestador/pull/13)
 - [PR #14](https://github.com/juandakc/Orquestador/pull/14)
 - [PR #15](https://github.com/juandakc/Orquestador/pull/15)
 - [PR #16](https://github.com/juandakc/Orquestador/pull/16)
