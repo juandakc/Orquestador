@@ -13,6 +13,7 @@ from core.ai import (
     AIOutputLimitError,
     AIProviderConfigurationError,
     AIProviderError,
+    AIProviderResponseError,
     AIProviderTimeoutError,
     AIProviderUnavailableError,
     AIRequest,
@@ -451,6 +452,36 @@ class AIGatewayTests(unittest.TestCase):
                         f"{path} imports the AI gateway",
                     )
 
+
+    def test_ollama_catalog_transport_ignores_proxies_and_blocks_redirects(self):
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value.read.return_value = (
+            b'{"models":[{"name":"qwen2.5:7b"}]}'
+        )
+        with patch("core.ai.ollama.urllib.request.build_opener") as build_opener:
+            build_opener.return_value.open.return_value = response
+
+            result = ollama_module.UrllibOllamaTransport().get(
+                "http://127.0.0.1:11434/api/tags",
+                5,
+                1024,
+            )
+
+        self.assertEqual(result, b'{"models":[{"name":"qwen2.5:7b"}]}')
+        handlers = build_opener.call_args.args
+        proxy_handlers = [
+            handler
+            for handler in handlers
+            if isinstance(handler, urllib.request.ProxyHandler)
+        ]
+        redirect_handlers = [
+            handler
+            for handler in handlers
+            if isinstance(handler, urllib.request.HTTPRedirectHandler)
+        ]
+        self.assertEqual(len(proxy_handlers), 1)
+        self.assertEqual(proxy_handlers[0].proxies, {})
+        self.assertEqual(len(redirect_handlers), 1)
 
     def test_ollama_transport_blocks_http_redirects(self):
         with patch("core.ai.ollama.urllib.request.build_opener") as build_opener:
