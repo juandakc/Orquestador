@@ -112,6 +112,13 @@ class DatasetPreparationService:
             raise PreparationError("La fila de encabezado debe ser un entero positivo.")
         if column_mappings is not None and not isinstance(column_mappings, tuple):
             raise PreparationError("Los mappings deben proporcionarse como una tupla.")
+        if column_mappings is not None and (
+            selected_sheet_name is None or header_row_number is None
+        ):
+            raise PreparationError(
+                "Los mappings solo pueden validarse después de seleccionar explícitamente "
+                "la hoja y la fila de encabezado."
+            )
 
         workbook: RawWorkbook = self._reader.read(
             Path(source_path),
