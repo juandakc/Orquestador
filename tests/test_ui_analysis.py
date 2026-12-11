@@ -95,6 +95,19 @@ class AnalysisPageTests(unittest.TestCase):
         self.assertEqual(self.page.result_table.rowCount(), 1)
         self.assertIn("1 excluidas", self.page.coverage_label.text())
 
+    def test_numeric_filter_does_not_offer_text_contains_operator(self):
+        self.page.set_preparation(self.preparation)
+        self.page.add_filter()
+        self.page.filter_table.cellWidget(0, 0).setCurrentIndex(2)
+
+        operators = [
+            self.page.filter_table.cellWidget(0, 1).itemText(index)
+            for index in range(self.page.filter_table.cellWidget(0, 1).count())
+        ]
+
+        self.assertNotIn("Contiene", operators)
+        self.assertIn("Es igual a", operators)
+
     def test_invalid_metric_configuration_does_not_show_stale_verified_results(self):
         self.page.set_preparation(self.preparation)
         self.page.run_analysis()
