@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from core.analytics.engine import AnalysisEngine
 from core.ingestion.preparation import DatasetPreparationService, PreparationResult
 from core.ingestion.semantic_mapping import ColumnMapping
 
@@ -21,6 +22,7 @@ class ApplicationContext:
     projects: ProjectService
     source_files: SourceFileService
     dataset_preparation: DatasetPreparationService
+    analytics_engine: AnalysisEngine
     config_store: RuntimeConfigStore
     config: RuntimeConfig
 
@@ -32,6 +34,7 @@ class ApplicationContext:
         projects = ProjectService(app_paths, database=database)
         source_files = SourceFileService(app_paths, database=database)
         dataset_preparation = DatasetPreparationService()
+        analytics_engine = AnalysisEngine()
         config_store = RuntimeConfigStore(app_paths, database=database)
         config = config_store.load()
         return cls(
@@ -40,6 +43,7 @@ class ApplicationContext:
             projects=projects,
             source_files=source_files,
             dataset_preparation=dataset_preparation,
+            analytics_engine=analytics_engine,
             config_store=config_store,
             config=config,
         )
