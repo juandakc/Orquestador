@@ -191,7 +191,7 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertIs(page.name_label.buddy(), page.name_input)
         self.assertIs(page.description_label.buddy(), page.description_input)
-        self.assertEqual(page.name_input.accessibleName(), "Nombre del proyecto")
+        self.assertEqual(page.name_input.accessibleName(), "Nombre del análisis")
         self.assertEqual(
             page.description_input.accessibleName(),
             "Descripción (opcional)",
@@ -202,7 +202,7 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertFalse(page.empty_state.isHidden())
         self.assertTrue(page.project_list.isHidden())
-        self.assertIn("Crea tu primer proyecto", page.empty_state.text())
+        self.assertIn("Escribe un nombre arriba", page.empty_state.text())
 
         page.name_input.setText("Cartera mensual")
         page.create_project()
