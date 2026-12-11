@@ -232,6 +232,20 @@ class IndependentAuditEngineTests(unittest.TestCase):
         self.assertEqual(report.status, AuditStatus.FAILED)
         self.assertTrue(any(finding.code == "MAPPING_INVALID" for finding in report.findings))
 
+    def test_invalid_metric_contract_fails_audit(self):
+        request = replace(
+            self.request,
+            metrics=(
+                replace(self.request.metrics[0], name="Total Amount"),
+                self.request.metrics[1],
+            ),
+        )
+
+        report = self.auditor.audit(self.dataset, self.mappings, request, self.analysis)
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "REQUEST_INVALID" for finding in report.findings))
+
     def test_unknown_calculation_policy_fails_audit(self):
         tampered = replace(self.analysis, calculation_policy_version="unknown-policy")
 
