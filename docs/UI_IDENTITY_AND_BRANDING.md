@@ -83,6 +83,32 @@ En el repositorio, esas guías están actualmente en la rama `chore/ui-skills`, 
 
 Las skills `apple-design`, `emil-design-eng`, `break-ui` y `prototype` orientan, respectivamente, los principios de interacción y claridad, el pulido visual, las pruebas con datos extremos y la exploración aislada de variantes. Los prototipos no se promueven a producción sin revisión.
 
+## Matriz de revisión por pantalla
+
+Estado de la revisión automatizada en la cadena de implementación PR #35–#42. Esta matriz registra cobertura y pendientes; no sustituye la validación manual de la aplicación ejecutándose en Windows.
+
+| Pantalla | Cobertura automatizada disponible | Revisión manual pendiente |
+|---|---|---|
+| Inicio | Navegación, métricas y estado de proyecto desde el shell. | Verificar jerarquía visual y tarjetas con nombres/datos extensos. |
+| Proyectos | Etiquetas persistentes, nombres accesibles, creación y estado vacío. | Revisar distribución en 860 × 600 px, navegación por teclado y nombres muy largos. |
+| Datos | Estado sin proyecto, lista de fuentes, importación protegida, tooltips de nombres largos y diálogo de preparación desplazable. | Probar CSV/XLSX/XLSM reales, hojas múltiples, encabezados extensos y tablas grandes. |
+| Análisis | Bloqueo sin dataset preparado, planificación IA revisable, etiqueta accesible de solicitud, filtros, métricas, cálculo y auditoría. | Revisar tablas dinámicas estrechas, muchas métricas/filtros, solicitudes extensas y advertencias largas. |
+| Informes | Bloqueo sin análisis auditado, hechos/limitaciones, vista previa, apertura y aprobación explícita; cambiar formato invalida la vista previa. | Revisar informes con muchos indicadores, títulos largos y cada formato de salida en escritorio. |
+| Historial | Estado sin proyecto y sin actividad, detalle de ejecución, SHA-256 y verificación de integridad antes de abrir un informe. | Probar proyectos con muchos registros, nombres largos, informes ausentes y fallos del visor del sistema. |
+| Configuración | Descubrimiento local de Ollama, validación de modelo, IA local desactivada, estados de error y operaciones de respaldo/restauración. | Probar ausencia de Ollama, catálogo grande, respaldos grandes, restauración real y cierre durante operaciones. |
+
+### Pruebas manuales obligatorias antes de declarar terminada la interfaz
+
+1. Ejecutar la aplicación en Windows con escalado DPI del 100 %, 125 % y 150 %.
+2. Revisar tamaños de ventana de 860 × 600, 980 px de ancho, 1239 px, 1240 px y 1440 px.
+3. Recorrer con teclado todas las pantallas, formularios, tablas, diálogos, botones y estados de foco.
+4. Confirmar con un lector de pantalla que los controles editables tienen nombres y contexto comprensibles.
+5. Probar contenido vacío, una fila, muchas filas, nombres de archivo/proyecto largos, títulos largos y textos de advertencia extensos.
+6. Completar el flujo de extremo a extremo: importar → preparar → confirmar mappings → analizar → auditar → construir BI → previsualizar → aprobar → consultar historial → respaldar y restaurar.
+7. Confirmar que los originales no cambian y que las advertencias o errores no muestran rutas absolutas ni detalles internos.
+
+**Criterio de cierre:** las pruebas automatizadas actuales respaldan los contratos y estados principales, pero la UI no debe declararse finalizada hasta completar esta revisión manual y registrar cualquier incidencia con su prueba de regresión.
+
 ## Regla de aceptación
 
 Una prueba de separación debe demostrar que la interfaz conserva su tema e identidad de Orquestador independientemente del perfil corporativo, mientras que el generador de informes sigue recibiendo el perfil de cliente configurado.
