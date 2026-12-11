@@ -97,6 +97,7 @@ class HistoryPage(QWidget):
 
         self.status_label = QLabel("Selecciona un proyecto para consultar su historial.")
         self.status_label.setWordWrap(True)
+        self.status_label.setAccessibleName("Estado del historial")
         layout.addWidget(self.status_label)
         layout.addStretch(1)
 
@@ -192,10 +193,16 @@ class HistoryPage(QWidget):
         if self.report_artifacts:
             self.report_table.selectRow(0)
         self._update_open_enabled()
-        self.status_label.setText(
-            f"{len(self.analysis_runs)} ejecuciones · "
-            f"{len(self.report_artifacts)} informes finales."
-        )
+        if not self.analysis_runs and not self.report_artifacts:
+            self.status_label.setText(
+                "Este proyecto aún no tiene actividad. "
+                "Ejecuta un análisis y aprueba un informe para iniciar el historial."
+            )
+        else:
+            self.status_label.setText(
+                f"{len(self.analysis_runs)} ejecuciones · "
+                f"{len(self.report_artifacts)} informes finales."
+            )
 
     def _show_run_details(self, current_row, current_column, previous_row, previous_column):
         if not 0 <= current_row < len(self.analysis_runs):
