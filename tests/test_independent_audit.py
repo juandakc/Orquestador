@@ -335,6 +335,19 @@ class IndependentAuditEngineTests(unittest.TestCase):
         self.assertEqual(report.status, AuditStatus.FAILED)
         self.assertTrue(any(finding.code == "ROW_COUNT_RECONCILIATION_FAILED" for finding in report.findings))
 
+    def test_empty_dataset_is_passed_with_warning_not_silent_success(self):
+        dataset = replace(self.dataset, rows=())
+        request = AnalysisRequest(
+            group_by=(),
+            metrics=(MetricDefinition("rows", "Filas", MetricOperation.COUNT),),
+        )
+        analysis = AnalysisEngine().analyze(dataset, self.mappings, request)
+
+        report = self.auditor.audit(dataset, self.mappings, request, analysis)
+
+        self.assertEqual(report.status, AuditStatus.PASSED_WITH_WARNINGS)
+        self.assertTrue(any(finding.code == "EMPTY_DATASET" for finding in report.findings))
+
     def test_missing_analysis_result_is_not_audited(self):
         report = self.auditor.audit(self.dataset, self.mappings, self.request, None)
 
