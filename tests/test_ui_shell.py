@@ -371,6 +371,10 @@ class DesktopShellTests(unittest.TestCase):
             page.detect_models_button.accessibleName(),
             "Detectar modelos locales de Ollama",
         )
+        self.assertEqual(
+            page.ai_model_combo.accessibleName(),
+            "Modelo local de IA",
+        )
         self.assertIn("servicio local", page.detect_models_button.toolTip())
         page.ollama_provider = FakeOllamaModelCatalog(
             ("qwen2.5:7b", "llama3.2:3b")
