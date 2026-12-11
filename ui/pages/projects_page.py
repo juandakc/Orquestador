@@ -59,8 +59,10 @@ class ProjectsPage(QWidget):
         for project in self.project_service.list_projects():
             item = QListWidgetItem(project.name)
             item.setData(Qt.ItemDataRole.UserRole, project.id)
+            tooltip = project.name
             if project.description:
-                item.setToolTip(project.description)
+                tooltip = f"{project.name}\\n{project.description}"
+            item.setToolTip(tooltip)
             self.project_list.addItem(item)
 
     def create_project(self):
