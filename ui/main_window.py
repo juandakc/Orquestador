@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QVBoxLayout,
     QMessageBox,
+    QMenu,
+    QProgressBar,
     QWidget,
 )
 
@@ -60,7 +62,11 @@ class MainWindow(QMainWindow):
         self.current_project = None
         self.current_source_file = None
         self.current_analysis_run_id = None
-        self.current_page = "home"
+        self.current_preparation = None
+        self.current_workflow_result = None
+        self.workflow_step = 0
+        self.workflow_stages = ("projects", "data", "analysis", "reports")
+        self.current_page = "projects"
         self.setWindowTitle("Orquestador | Análisis empresarial")
         self.resize(1480, 900)
         self.setMinimumSize(860, 600)
@@ -86,7 +92,10 @@ class MainWindow(QMainWindow):
             self._on_project_selected(projects[0])
         else:
             self._on_project_selected(None)
-        self.navigate("home")
+        self.sidebar.hide()
+        self.context_panel.hide()
+        self.navigate("projects")
+        self._update_workflow_controls()
 
     def _build_sidebar(self):
         sidebar = QFrame()
@@ -158,6 +167,18 @@ class MainWindow(QMainWindow):
         topbar_layout.addWidget(self.page_title)
         topbar_layout.addStretch(1)
         topbar_layout.addWidget(self.project_summary)
+        self.more_button = QPushButton("Más")
+        self.more_button.setObjectName("secondaryButton")
+        self.more_menu = QMenu(self)
+        history_action = self.more_menu.addAction("Historial")
+        settings_action = self.more_menu.addAction("Configuración")
+        self.more_menu.addSeparator()
+        return_action = self.more_menu.addAction("Volver al trabajo")
+        history_action.triggered.connect(lambda: self.navigate("history"))
+        settings_action.triggered.connect(lambda: self.navigate("settings"))
+        return_action.triggered.connect(lambda: self.navigate(self.workflow_stages[self.workflow_step]))
+        self.more_button.setMenu(self.more_menu)
+        topbar_layout.addWidget(self.more_button)
         layout.addWidget(self.topbar)
 
         self.page_stack = QStackedWidget()
@@ -199,6 +220,32 @@ class MainWindow(QMainWindow):
         )
         self.workspace_scroll.setWidget(self.page_stack)
         layout.addWidget(self.workspace_scroll, 1)
+
+        self.workflow_footer = QFrame()
+        self.workflow_footer.setObjectName("workflowFooter")
+        footer_layout = QVBoxLayout(self.workflow_footer)
+        footer_layout.setContentsMargins(28, 10, 28, 18)
+        footer_layout.setSpacing(8)
+        self.workflow_progress_label = QLabel("Paso 1 de 4 · Comenzar")
+        self.workflow_progress_label.setObjectName("muted")
+        self.workflow_progress = QProgressBar()
+        self.workflow_progress.setRange(0, 4)
+        self.workflow_progress.setValue(1)
+        self.workflow_progress.setTextVisible(False)
+        self.workflow_progress.setFixedHeight(5)
+        footer_layout.addWidget(self.workflow_progress_label)
+        footer_layout.addWidget(self.workflow_progress)
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        self.back_button = QPushButton("Atrás")
+        self.continue_button = QPushButton("Continuar")
+        self.continue_button.setObjectName("primaryButton")
+        actions.addWidget(self.back_button)
+        actions.addWidget(self.continue_button)
+        footer_layout.addLayout(actions)
+        layout.addWidget(self.workflow_footer)
+        self.back_button.clicked.connect(self._go_back)
+        self.continue_button.clicked.connect(self._continue_workflow)
         return workspace
 
     def _build_context_panel(self):
@@ -256,14 +303,20 @@ class MainWindow(QMainWindow):
             raise KeyError(f"Página desconocida: {page_key}")
         self.current_page = page_key
         self.page_stack.setCurrentWidget(self.pages[page_key])
-        self.page_title.setText(PAGE_TITLES[page_key])
-        for key, button in self.navigation_buttons.items():
-            button.setProperty("active", key == page_key)
-            button.style().unpolish(button)
-            button.style().polish(button)
+        if page_key in self.workflow_stages:
+            self.workflow_step = self.workflow_stages.index(page_key)
+            self.workflow_footer.show()
+            titles = ("Comenzar", "Agregar información", "Definir análisis", "Resultados e informe")
+            self.page_title.setText(titles[self.workflow_step])
+        else:
+            self.workflow_footer.hide()
+            self.page_title.setText(PAGE_TITLES[page_key])
+        self._update_workflow_controls()
 
     def _on_project_selected(self, project):
         self.current_project = project
+        self.current_preparation = None
+        self.current_workflow_result = None
         self.current_source_file = None
         self.current_analysis_run_id = None
         self.pages["history"].set_project(project)
@@ -283,6 +336,8 @@ class MainWindow(QMainWindow):
 
     def _on_source_file_selected(self, source_file):
         self.current_source_file = source_file
+        self.current_preparation = None
+        self.current_workflow_result = None
         self.current_analysis_run_id = None
         self.context_source.setText(source_file.original_name)
         self.context_status.setText("Estado: archivo registrado y protegido")
@@ -291,13 +346,17 @@ class MainWindow(QMainWindow):
         self.context_audit.setText("Auditoría: no ejecutada")
 
     def _on_preparation_completed(self, preparation):
+        self.current_preparation = preparation
         self.pages["analysis"].set_preparation(preparation)
+        self._update_workflow_controls()
         self.pages["reports"].set_workflow_result(None)
         self.context_status.setText("Estado: dataset preparado y mappings confirmados")
         self.context_audit.setText("Auditoría: pendiente de ejecutar")
 
     def _on_analysis_completed(self, workflow_result):
+        self.current_workflow_result = workflow_result
         self.pages["reports"].set_workflow_result(workflow_result)
+        self._update_workflow_controls()
         if workflow_result is None:
             self.current_analysis_run_id = None
             self.context_audit.setText("Auditoría: no ejecutada")
@@ -375,33 +434,79 @@ class MainWindow(QMainWindow):
             f"Copia de seguridad previa: {result.safety_backup.path.name}."
         )
 
+
+    def _update_workflow_controls(self):
+        if not hasattr(self, "workflow_footer") or self.current_page not in self.workflow_stages:
+            return
+        labels = ("Comenzar", "Agregar información", "Definir análisis", "Resultados e informe")
+        self.workflow_progress_label.setText(
+            f"Paso {self.workflow_step + 1} de 4 · {labels[self.workflow_step]}"
+        )
+        self.workflow_progress.setValue(self.workflow_step + 1)
+        self.back_button.setEnabled(self.workflow_step > 0)
+        if self.current_page == "projects":
+            page = self.pages["projects"]
+            ready = self.current_project is not None or bool(page.name_input.text().strip())
+            self.continue_button.setText("Continuar")
+        elif self.current_page == "data":
+            ready = self.current_source_file is not None
+            self.continue_button.setText(
+                "Continuar" if self.current_preparation is not None else "Revisar información"
+            )
+        elif self.current_page == "analysis":
+            ready = bool(
+                self.current_workflow_result is not None
+                and getattr(self.current_workflow_result, "reportable", False)
+            )
+            self.continue_button.setText("Continuar")
+        else:
+            ready = self.pages["reports"].artifact is not None
+            self.continue_button.setText("Finalizar")
+        self.continue_button.setEnabled(ready)
+
+    def _go_back(self):
+        if self.current_page in self.workflow_stages and self.workflow_step > 0:
+            self.navigate(self.workflow_stages[self.workflow_step - 1])
+
+    def _continue_workflow(self):
+        if self.current_page == "projects":
+            if self.current_project is None:
+                project = self.pages["projects"].create_project()
+                if project is None:
+                    return
+            self.navigate("data")
+        elif self.current_page == "data":
+            if self.current_preparation is None:
+                self.pages["data"]._open_preparation()
+                self._update_workflow_controls()
+            else:
+                self.navigate("analysis")
+        elif self.current_page == "analysis":
+            if self.current_workflow_result is not None and self.current_workflow_result.reportable:
+                self.navigate("reports")
+        elif self.current_page == "reports" and self.pages["reports"].artifact is not None:
+            QMessageBox.information(
+                self, "Trabajo finalizado",
+                "El análisis y el informe quedaron guardados. Puedes iniciar otro trabajo cuando lo necesites."
+            )
+            self.current_project = None
+            self.current_source_file = None
+            self.current_preparation = None
+            self.current_workflow_result = None
+            self.current_analysis_run_id = None
+            self.pages["analysis"].set_preparation(None)
+            self.pages["reports"].set_workflow_result(None)
+            self.pages["projects"].name_input.clear()
+            self.pages["projects"].refresh()
+            self._on_project_selected(None)
+            self.navigate("projects")
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if not hasattr(self, "context_panel"):
-            return
-
-        width = event.size().width()
-        show_context = width >= 1240
-        compact_navigation = width < 980
-
-        self.context_panel.setVisible(show_context)
-        self.sidebar.setFixedWidth(76 if compact_navigation else 238)
-        self.product_identity.setText("O" if compact_navigation else "ORQUESTADOR")
-        self.product_identity.setToolTip(
-            "Orquestador" if compact_navigation else ""
-        )
-        self.sidebar_footer.setVisible(not compact_navigation)
-        self.project_summary.setVisible(width >= 980)
-        self.project_summary.setToolTip(self.project_summary.text())
-
-        labels = dict(NAVIGATION)
-        for page_key, button in self.navigation_buttons.items():
-            button.setText("" if compact_navigation else labels[page_key])
-            button.setToolTip(labels[page_key] if compact_navigation else "")
-            button.setAccessibleName(labels[page_key])
-            button.setProperty("compact", compact_navigation)
-            button.style().unpolish(button)
-            button.style().polish(button)
+        if hasattr(self, "sidebar"):
+            self.sidebar.hide()
+        if hasattr(self, "context_panel"):
+            self.context_panel.hide()
 
     def closeEvent(self, event):
         if self.pages["settings"].operation_in_progress:
