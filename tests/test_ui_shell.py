@@ -56,6 +56,11 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertTrue(self.window.context_panel.isHidden())
         self.assertEqual(self.window.sidebar.width(), 238)
+        self.assertFalse(self.window.project_summary.isHidden())
+        self.assertIs(
+            self.window.workspace_scroll.widget(),
+            self.window.page_stack,
+        )
 
         self.window.resize(900, 680)
         QApplication.processEvents()
@@ -63,6 +68,7 @@ class DesktopShellTests(unittest.TestCase):
         self.assertTrue(self.window.context_panel.isHidden())
         self.assertEqual(self.window.sidebar.width(), 76)
         self.assertEqual(self.window.navigation_buttons["home"].text(), "IN")
+        self.assertTrue(self.window.project_summary.isHidden())
         self.assertEqual(
             self.window.navigation_buttons["home"].toolTip(),
             "Inicio",
