@@ -103,7 +103,10 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertFalse(self.window.context_panel.isHidden())
         self.assertEqual(self.window.sidebar.width(), 238)
-        self.assertEqual(self.window.navigation_buttons["home"].text(), "Inicio")
+        full_home = self.window.navigation_buttons["home"]
+        self.assertEqual(full_home.text(), "Inicio")
+        self.assertFalse(full_home.icon().isNull())
+        self.assertEqual(full_home.accessibleName(), "Inicio")
 
     def test_navigation_changes_the_active_workspace_page(self):
         self.window.navigate("analysis")
