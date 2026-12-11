@@ -139,10 +139,9 @@ class FilterEvaluator:
                         (row.source_row_number, str(exc))
                     )
                     matches_all = False
-                    break
+                    continue
                 if not matches:
                     matches_all = False
-                    break
             if matches_all:
                 included.append(row_index)
 
