@@ -5,6 +5,10 @@ import app
 
 
 class AppStartupIdentityTests(unittest.TestCase):
+    def test_entrypoint_does_not_expose_the_retired_customer_specific_window(self):
+        self.assertFalse(hasattr(app, "Ventana"))
+        self.assertFalse(hasattr(app, "TrabajoAgente"))
+
     def test_startup_errors_do_not_expose_local_storage_paths(self):
         application = MagicMock()
         marker = "PRIVATE_PATH_C_Users_analyst_orquestador_sqlite"
