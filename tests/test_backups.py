@@ -52,6 +52,12 @@ class BackupServiceTests(unittest.TestCase):
         )
         self.assertGreater(backup.size_bytes, 0)
 
+    def test_backup_rejects_source_file_changed_after_registration(self):
+        self.context.source_files.path_for(self.source_file).write_bytes(b"archivo alterado")
+
+        with self.assertRaises(BackupIntegrityError):
+            self.service.create_backup(reason="manual")
+
     def test_backup_rejects_symlinked_managed_files(self):
         outside = Path(self.temp_dir.name) / "outside.txt"
         outside.write_text("no debe entrar", encoding="utf-8")
@@ -113,7 +119,6 @@ class BackupServiceTests(unittest.TestCase):
         original_bytes = self.context.source_files.path_for(self.source_file).read_bytes()
         backup = self.service.create_backup(reason="manual")
         self.context.projects.create_project("Posterior al respaldo")
-        self.context.source_files.path_for(self.source_file).write_bytes(b"archivo alterado")
         extra_report = self.paths.reports_dir / "posterior.pdf"
         extra_report.write_bytes(b"posterior")
 
