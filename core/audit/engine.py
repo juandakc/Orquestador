@@ -103,6 +103,12 @@ class AuditEngine:
 
         self._check_source_identity(dataset, analysis_result, findings)
         self._check_row_counts(dataset, analysis_result, findings)
+        if dataset.row_count == 0:
+            findings.append(AuditFinding(
+                "EMPTY_DATASET",
+                FindingSeverity.WARNING,
+                "El dataset no contiene filas; el resultado no debe interpretarse como evidencia de actividad.",
+            ))
         if analysis_result.calculation_policy_version != DECIMAL_POLICY_VERSION:
             findings.append(self._finding(
                 "CALCULATION_POLICY_UNKNOWN",
