@@ -94,6 +94,14 @@ class DatasetPreparationServiceTests(unittest.TestCase):
         self.assertEqual(result.selected_sheet_name, "pagos")
         self.assertIsNone(result.dataset)
 
+    def test_mapping_cannot_be_supplied_before_sheet_and_header_are_selected(self):
+        mappings = (
+            ColumnMapping("column_0001", "payment_date", "date", "dimension", True),
+        )
+
+        with self.assertRaises(PreparationError):
+            self.service.prepare(self.source, column_mappings=mappings)
+
     def test_header_cannot_be_selected_without_a_sheet(self):
         with self.assertRaises(PreparationError):
             self.service.prepare(self.source, header_row_number=2)
