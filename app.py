@@ -637,7 +637,7 @@ def main():
 
     app = QApplication(sys.argv)
     app.setApplicationName("Orquestador")
-    app.setOrganizationName("Marina Vital")
+    app.setOrganizationName("Orquestador")
     try:
         context = ApplicationContext.initialize()
     except (OSError, sqlite3.Error, ValueError, ConfigCorruptionError) as exc:
