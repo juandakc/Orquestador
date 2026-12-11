@@ -24,6 +24,8 @@ sus commits y sus checks.
   `ConfigCorruptionError`.
 - `AIGateway._parse_structured()` normaliza errores inesperados del parser como
   `AIResponseValidationError`.
+- El transporte HTTP del adaptador Ollama deshabilita proxies y rechaza
+  redirecciones; así evita reenviar solicitudes con mensajes a otro host.
 - El adaptador Ollama de `core/ai/` rechaza respuestas con claves duplicadas,
   constantes no finitas y errores de parsing incontrolados.
 - El runtime directo existente de agentes usa el mismo principio para las
