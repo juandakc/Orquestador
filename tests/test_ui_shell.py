@@ -241,7 +241,7 @@ class DesktopShellTests(unittest.TestCase):
 
         message = warning.call_args.args[2]
         self.assertNotIn(marker, message)
-        self.assertIn("No se pudo importar", message)
+        self.assertIn("Verifica que exista", message)
 
     def test_data_page_has_an_explicit_empty_state_without_project(self):
         page = self.window.pages["data"]
