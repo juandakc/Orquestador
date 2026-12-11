@@ -141,6 +141,17 @@ class BusinessIntelligenceEngineTests(unittest.TestCase):
         with self.assertRaises(BusinessIntelligenceError):
             self.engine.build(workflow)
 
+    def test_audit_that_did_not_check_every_metric_is_rejected(self):
+        incomplete_audit = replace(self.audit_report, checked_metric_count=1)
+        workflow = AnalysisWorkflowResult(
+            WorkflowStatus.COMPLETED,
+            self.analysis_result,
+            incomplete_audit,
+        )
+
+        with self.assertRaises(BusinessIntelligenceError):
+            self.engine.build(workflow)
+
     def test_audit_for_another_source_is_rejected(self):
         mismatched_audit = replace(self.audit_report, source_sha256="e" * 64)
         workflow = AnalysisWorkflowResult(
