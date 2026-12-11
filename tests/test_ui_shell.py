@@ -10,7 +10,12 @@ import zipfile
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QMessageBox,
+    QTableWidget,
+)
 
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
@@ -107,6 +112,29 @@ class DesktopShellTests(unittest.TestCase):
         self.assertEqual(full_home.text(), "Inicio")
         self.assertFalse(full_home.icon().isNull())
         self.assertEqual(full_home.accessibleName(), "Inicio")
+
+    def test_all_data_tables_use_consistent_compact_readable_behavior(self):
+        tables = [
+            table
+            for page in self.window.pages.values()
+            for table in page.findChildren(QTableWidget)
+        ]
+
+        self.assertEqual(len(tables), 7)
+        for table in tables:
+            with self.subTest(table=table.objectName() or type(table).__name__):
+                self.assertTrue(table.alternatingRowColors())
+                self.assertFalse(table.wordWrap())
+                self.assertFalse(table.showGrid())
+                self.assertEqual(
+                    table.horizontalScrollMode(),
+                    QAbstractItemView.ScrollMode.ScrollPerPixel,
+                )
+                self.assertEqual(
+                    table.verticalScrollMode(),
+                    QAbstractItemView.ScrollMode.ScrollPerPixel,
+                )
+                self.assertFalse(table.verticalHeader().isVisible())
 
     def test_navigation_changes_the_active_workspace_page(self):
         self.window.navigate("analysis")
