@@ -196,6 +196,20 @@ class IndependentAuditEngineTests(unittest.TestCase):
         self.assertEqual(report.status, AuditStatus.FAILED)
         self.assertTrue(any(finding.code == "METRIC_COUNT_MISMATCH" for finding in report.findings))
 
+    def test_inconsistent_dataset_row_metadata_fails_audit(self):
+        dataset = replace(
+            self.dataset,
+            rows=(
+                replace(self.dataset.rows[0], is_blank=True),
+                *self.dataset.rows[1:],
+            ),
+        )
+
+        report = self.auditor.audit(dataset, self.mappings, self.request, self.analysis)
+
+        self.assertEqual(report.status, AuditStatus.FAILED)
+        self.assertTrue(any(finding.code == "SOURCE_ROW_METADATA_INVALID" for finding in report.findings))
+
     def test_source_hash_mismatch_fails_audit(self):
         tampered = replace(self.analysis, source_sha256="c" * 64)
 
