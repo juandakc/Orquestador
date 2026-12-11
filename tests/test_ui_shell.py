@@ -76,6 +76,9 @@ class DesktopShellTests(unittest.TestCase):
         self.assertEqual(compact_home.text(), "")
         self.assertFalse(compact_home.icon().isNull())
         self.assertEqual(compact_home.accessibleName(), "Inicio")
+        self.assertEqual(self.window.product_identity.text(), "O")
+        self.assertEqual(self.window.product_identity.toolTip(), "Orquestador")
+        self.assertTrue(self.window.sidebar_footer.isHidden())
         self.assertTrue(self.window.project_summary.isHidden())
         self.assertEqual(
             self.window.navigation_buttons["home"].toolTip(),
