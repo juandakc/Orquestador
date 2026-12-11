@@ -93,6 +93,21 @@ class AnalyticsEngineTests(unittest.TestCase):
         self.assertEqual(total.metric("total_amount").value, Decimal("1250.75"))
         self.assertEqual(total.metric("invoice_count").value, 4)
 
+    def test_minimum_and_maximum_are_calculated_with_decimal_values(self):
+        request = AnalysisRequest(
+            group_by=(),
+            metrics=(
+                MetricDefinition("minimum_amount", "Mínimo", MetricOperation.MIN, "column_0002"),
+                MetricDefinition("maximum_amount", "Máximo", MetricOperation.MAX, "column_0002"),
+            ),
+        )
+
+        result = self.engine.analyze(self.dataset, self.mappings, request)
+        record = result.records[0]
+
+        self.assertEqual(record.metric("minimum_amount").value, Decimal("0"))
+        self.assertEqual(record.metric("maximum_amount").value, Decimal("1000.25"))
+
     def test_numeric_text_is_parsed_strictly_and_invalid_values_are_not_dropped(self):
         dataset = self.dataset.__class__(
             **{
