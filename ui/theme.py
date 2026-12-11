@@ -183,12 +183,17 @@ def build_stylesheet() -> str:
         background: #AAB7C5;
         color: #EEF2F6;
     }}
-    QLineEdit, QTextEdit, QComboBox, QListWidget {{
+    QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QListWidget,
+    QSpinBox, QDoubleSpinBox {{
         background: {colors["surface"]};
         border: 1px solid #CBD5E1;
         border-radius: 7px;
         padding: 8px;
         selection-background-color: {colors["accent_soft"]};
+    }}
+    QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus,
+    QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
+        border: 1px solid {colors["accent"]};
     }}
     QListWidget::item {{
         padding: 8px;
