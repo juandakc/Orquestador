@@ -89,6 +89,11 @@ no forma parte de la ruta de arranque principal.
 
 ## Próximo paso recomendado
 
-Migrar el runtime activo de agentes al Gateway mediante un adaptador probado,
-sin tocar `core/legacy.py` ni el motor analítico. Después integrar la
-autorización externa mediante UI confirmada por operación.
+1. Auditar referencias de `Ventana`, `AgenteRuntime`, `core/agent_runtime.py`
+   y `core/agents.py` en código, tests y puntos de entrada empaquetados.
+2. Con esa evidencia, decidir si el código legacy se migra a través del Gateway
+   o se retira de forma controlada. No asumir que está activo ni borrarlo sin
+   comprobar consumidores.
+3. Mantener intactos `core/legacy.py`, el motor analítico y la auditoría.
+4. Implementar autorización externa por operación solo cuando exista un
+   proveedor externo concreto y su flujo de consentimiento esté probado.
