@@ -84,23 +84,39 @@ class AIGateway:
             raise TypeError("complete requiere una instancia de AIRequest.")
         token = cancellation or CancellationToken()
         operation_id = uuid.uuid4().hex
-        settings = self._settings_provider()
-        provider_id = settings.ai_provider_id
+        try:
+            settings = self._settings_provider()
+            provider_id = settings.ai_provider_id
+            local_ai_enabled = settings.local_ai_enabled
+            external_ai_enabled = settings.external_ai_enabled
+            model = settings.ai_model
+        except Exception:
+            raise AIProviderConfigurationError(
+                "No se pudo cargar la configuración de IA."
+            ) from None
+        if (
+            not isinstance(provider_id, str)
+            or type(local_ai_enabled) is not bool
+            or type(external_ai_enabled) is not bool
+            or not isinstance(model, str)
+        ):
+            raise AIProviderConfigurationError(
+                "La configuración de IA no cumple el formato esperado."
+            )
         provider = self._providers.get(provider_id)
         if provider is None:
             raise AIProviderNotFoundError("El proveedor configurado no está disponible.")
 
         try:
             if provider.is_local:
-                if not settings.local_ai_enabled:
+                if not local_ai_enabled:
                     raise AIProviderDisabledError("La IA local está deshabilitada.")
-            elif not settings.external_ai_enabled:
+            elif not external_ai_enabled:
                 raise AIExternalAuthorizationError(
                     "La IA externa está deshabilitada en la configuración."
                 )
 
-            model = settings.ai_model
-            if not isinstance(model, str) or not model:
+            if not model:
                 raise AIProviderConfigurationError(
                     "Selecciona un modelo en la configuración de IA."
                 )
