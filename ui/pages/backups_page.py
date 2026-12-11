@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.ai.errors import AIGatewayError
+from core.ai.ollama import OLLAMA_MODEL_NAME_PATTERN
 from core.platform.backups import (
     BackupApprovalRequiredError,
     BackupIntegrityError,
@@ -192,7 +193,7 @@ class BackupsPage(QWidget):
         self.ai_model_input.setText(self.runtime_config.ai_model)
         self.ai_model_input.setPlaceholderText("Nombre de un modelo Ollama ya descargado")
         model_pattern = QRegularExpression(
-            r"(?:[A-Za-z0-9][A-Za-z0-9._:/-]{0,127})?"
+            rf"(?:{OLLAMA_MODEL_NAME_PATTERN})?"
         )
         self.ai_model_input.setValidator(
             QRegularExpressionValidator(model_pattern, self.ai_model_input)
