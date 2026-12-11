@@ -298,7 +298,7 @@ class DesktopShellTests(unittest.TestCase):
     def test_settings_page_does_not_expose_persistence_exception_details(self):
         page = self.window.pages["settings"]
         self._wait_for_backup_task(page)
-        marker = "PRIVATE_PATH_C:\\\\Users\\\\analyst\\\\database.sqlite3"
+        marker = "PRIVATE_PATH_C_Users_analyst_database_sqlite3"
         page.backup_interval_input.setValue(8)
 
         with self.assertLogs("ui.pages.backups_page", level="WARNING") as captured:
@@ -316,7 +316,7 @@ class DesktopShellTests(unittest.TestCase):
         self.assertNotIn(marker, "\\n".join(captured.output))
 
     def test_backup_task_does_not_expose_exception_details(self):
-        marker = "PRIVATE_PATH_C:\\\\Users\\\\analyst\\\\database.sqlite3"
+        marker = "PRIVATE_PATH_C_Users_analyst_database_sqlite3"
         task = _BackupTask(
             "create",
             lambda: (_ for _ in ()).throw(OSError(f"cannot access {marker}")),
