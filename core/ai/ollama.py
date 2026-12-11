@@ -50,6 +50,13 @@ class OllamaTransport(Protocol):
         """Envía una solicitud HTTP con límites estrictos de tiempo y tamaño."""
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Impide que el endpoint local redirija solicitudes con datos del usuario."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class UrllibOllamaTransport:
     """Transporte HTTP local que ignora proxies del entorno."""
 
@@ -66,7 +73,10 @@ class UrllibOllamaTransport:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            _NoRedirectHandler(),
+        )
         with opener.open(request, timeout=timeout_seconds) as response:
             payload = response.read(max_response_bytes + 1)
         if len(payload) > max_response_bytes:
