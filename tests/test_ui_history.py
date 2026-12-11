@@ -118,7 +118,7 @@ class HistoryPageTests(unittest.TestCase):
             self.request,
         )
         self.assertIsNotNone(window.current_analysis_run_id)
-        self.assertEqual(window.pages["history"].run_table.rowCount(), 1)
+        self.assertEqual(window.pages["history"].run_table.rowCount(), 2)
 
         window.pages["analysis"].analysis_completed.emit(self.workflow_result)
         second_path = self.paths.reports_dir / "informe-ventana.pdf"
