@@ -4,7 +4,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from core.ai import (
     AIExternalAuthorizationError,
@@ -454,7 +454,7 @@ class AIGatewayTests(unittest.TestCase):
 
 
     def test_ollama_catalog_transport_ignores_proxies_and_blocks_redirects(self):
-        response = unittest.mock.MagicMock()
+        response = MagicMock()
         response.__enter__.return_value.read.return_value = (
             b'{"models":[{"name":"qwen2.5:7b"}]}'
         )
