@@ -2,10 +2,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from core.ingestion.preparation import DatasetPreparationService
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
 from core.platform.runtime_config import RuntimeConfig
-from core.ingestion.preparation import DatasetPreparationService
 
 
 class ApplicationContextTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class ApplicationContextTests(unittest.TestCase):
         project = context.projects.create_project("Análisis financiero")
         original = self.paths.root.parent / "ventas.csv"
         original.write_text(
-            "Fecha,Importe\\n2026-01-01,150000\\n",
+            "Fecha,Importe\n2026-01-01,150000\n",
             encoding="utf-8",
         )
         source_file = context.source_files.register_source_file(project.id, original)
@@ -48,16 +48,16 @@ class ApplicationContextTests(unittest.TestCase):
         self.assertEqual(inspection.status.value, "selection_required")
         self.assertEqual(prepared.dataset.source_name, "ventas.csv")
         self.assertEqual(prepared.dataset.rows[0].values, ("2026-01-01", "150000"))
-        self.assertEqual(original.read_text(encoding="utf-8"), "Fecha,Importe\\n2026-01-01,150000\\n")
+        self.assertEqual(original.read_text(encoding="utf-8"), "Fecha,Importe\n2026-01-01,150000\n")
 
     def test_registered_source_file_tampering_is_detected_before_preparation(self):
         context = ApplicationContext.initialize(self.paths)
         project = context.projects.create_project("Integridad")
         original = self.paths.root.parent / "origen.csv"
-        original.write_text("Cuenta,Saldo\\nCaja,100\\n", encoding="utf-8")
+        original.write_text("Cuenta,Saldo\nCaja,100\n", encoding="utf-8")
         source_file = context.source_files.register_source_file(project.id, original)
         managed_copy = context.source_files.path_for(source_file)
-        managed_copy.write_text("Cuenta,Saldo\\nCaja,999\\n", encoding="utf-8")
+        managed_copy.write_text("Cuenta,Saldo\nCaja,999\n", encoding="utf-8")
 
         with self.assertRaises(ValueError):
             context.prepare_source_file(source_file.id)
