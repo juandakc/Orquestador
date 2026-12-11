@@ -19,6 +19,7 @@ from ui.pages.analysis_page import AnalysisPage
 from ui.pages.home_page import HomePage
 from ui.pages.placeholder_page import PlaceholderPage
 from ui.pages.projects_page import ProjectsPage
+from ui.pages.reports_page import ReportsPage
 from ui.theme import build_stylesheet
 
 
@@ -171,9 +172,9 @@ class MainWindow(QMainWindow):
                 self.context.dataset_preparation,
             ),
             "analysis": AnalysisPage(self.context.analysis_workflow),
-            "reports": PlaceholderPage(
-                "Informes",
-                "Los informes estarán disponibles después de completar un análisis y aprobar su vista previa.",
+            "reports": ReportsPage(
+                self.context.business_intelligence,
+                self.context.report_generator,
             ),
             "history": PlaceholderPage(
                 "Historial",
@@ -232,6 +233,7 @@ class MainWindow(QMainWindow):
         self.pages["projects"].project_selected.connect(self._on_project_selected)
         self.pages["data"].source_file_selected.connect(self._on_source_file_selected)
         self.pages["data"].preparation_completed.connect(self._on_preparation_completed)
+        self.pages["analysis"].analysis_completed.connect(self._on_analysis_completed)
 
     def navigate(self, page_key: str):
         if page_key not in self.pages:
@@ -248,6 +250,7 @@ class MainWindow(QMainWindow):
         self.current_project = project
         self.current_source_file = None
         self.pages["analysis"].set_preparation(None)
+        self.pages["reports"].set_workflow_result(None)
         self.context_audit.setText("Auditoría: no ejecutada")
         self.pages["data"].set_project(project)
         self.pages["home"].refresh(project)
@@ -265,9 +268,20 @@ class MainWindow(QMainWindow):
         self.context_source.setText(source_file.original_name)
         self.context_status.setText("Estado: archivo registrado y protegido")
         self.pages["analysis"].set_preparation(None)
+        self.pages["reports"].set_workflow_result(None)
         self.context_audit.setText("Auditoría: no ejecutada")
 
     def _on_preparation_completed(self, preparation):
         self.pages["analysis"].set_preparation(preparation)
+        self.pages["reports"].set_workflow_result(None)
         self.context_status.setText("Estado: dataset preparado y mappings confirmados")
         self.context_audit.setText("Auditoría: pendiente de ejecutar")
+
+    def _on_analysis_completed(self, workflow_result):
+        self.pages["reports"].set_workflow_result(workflow_result)
+        if workflow_result is None:
+            self.context_audit.setText("Auditoría: no ejecutada")
+        elif workflow_result.reportable:
+            self.context_audit.setText("Auditoría: verificada")
+        else:
+            self.context_audit.setText("Auditoría: no verificada")
