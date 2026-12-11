@@ -20,6 +20,7 @@ from core.platform.work_history import (
     HistoryValidationError,
 )
 from ui.table_style import configure_data_table
+from ui.error_messages import safe_error_message
 
 
 class HistoryPage(QWidget):
@@ -134,7 +135,13 @@ class HistoryPage(QWidget):
                 limit=100,
             )
         except (HistoryValidationError, OSError, ValueError) as exc:
-            self.status_label.setText(f"No se pudo consultar el historial: {exc}")
+            self.status_label.setText(
+                "No se pudo consultar el historial: "
+                + safe_error_message(
+                    exc,
+                    "Ocurrió un problema de almacenamiento local. Verifica los permisos e inténtalo nuevamente.",
+                )
+            )
             return
 
         self.run_table.setRowCount(len(self.analysis_runs))
@@ -235,7 +242,13 @@ class HistoryPage(QWidget):
             path = self.history_service.verify_report_path(artifact_id)
         except (HistoryIntegrityError, HistoryNotFoundError, OSError, ValueError) as exc:
             self.refresh()
-            self.status_label.setText(f"No se pudo verificar la integridad del informe: {exc}")
+            self.status_label.setText(
+                "No se pudo verificar la integridad del informe: "
+                + safe_error_message(
+                    exc,
+                    "Ocurrió un problema de almacenamiento local. Verifica que el archivo siga disponible.",
+                )
+            )
             return False
 
         if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
