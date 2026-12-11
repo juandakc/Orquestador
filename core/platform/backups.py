@@ -105,6 +105,7 @@ class BackupService:
             f"{BACKUP_PREFIX}{timestamp.strftime('%Y%m%dT%H%M%SZ')}-{backup_id}.zip"
         )
         archive_path = self.paths.backups_dir / filename
+        archive_created = False
 
         try:
             with tempfile.TemporaryDirectory(
@@ -147,7 +148,7 @@ class BackupService:
                             directory,
                             (Path("data") / directory.relative_to(data_root)).as_posix() + "/",
                         )
-                    archive.write(staged_database, "data/orquestador.sqlite3")
+                    archive_created = True
                     for entry in files:
                         relative = entry["path"].removeprefix("data/")
                         archive.write(data_root / relative, entry["path"])
@@ -169,7 +170,7 @@ class BackupService:
                 )
             return verification.backup
         except Exception:
-            if archive_path.exists() and not archive_path.is_symlink():
+            if archive_created and archive_path.exists() and not archive_path.is_symlink():
                 archive_path.unlink(missing_ok=True)
             raise
 
@@ -345,7 +346,7 @@ class BackupService:
                 for info in archive.infolist():
                     if info.filename == "manifest.json":
                         continue
-                    self._extract_verified_member(archive, info, data_root)
+                    self._extract_verified_member(archive, info, stage)
 
             staged_database = data_root / "orquestador.sqlite3"
             staged_projects = data_root / "projects"
@@ -684,7 +685,8 @@ class BackupService:
         if not candidate.is_absolute():
             candidate = self.paths.backups_dir / candidate
         if (
-            self.paths.backups_dir.is_symlink()
+            self.paths.root.is_symlink()
+            or self.paths.backups_dir.is_symlink()
             or candidate.is_symlink()
             or not candidate.is_file()
             or candidate.parent.resolve() != self.paths.backups_dir.resolve()
