@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from core.analytics.engine import AnalysisEngine
 from core.analytics.workflow import AnalysisWorkflow
 from core.business_intelligence.engine import BusinessIntelligenceEngine
+from core.branding.service import BrandingService
+from core.reporting.generator import ReportGenerator
 from core.audit.engine import AuditEngine
 from core.ingestion.preparation import DatasetPreparationService, PreparationResult
 from core.ingestion.semantic_mapping import ColumnMapping
@@ -29,6 +31,8 @@ class ApplicationContext:
     audit_engine: AuditEngine
     analysis_workflow: AnalysisWorkflow
     business_intelligence: BusinessIntelligenceEngine
+    branding_service: BrandingService
+    report_generator: ReportGenerator
     config_store: RuntimeConfigStore
     config: RuntimeConfig
 
@@ -44,6 +48,12 @@ class ApplicationContext:
         audit_engine = AuditEngine()
         analysis_workflow = AnalysisWorkflow(analytics_engine, audit_engine)
         business_intelligence = BusinessIntelligenceEngine()
+        branding_service = BrandingService()
+        report_generator = ReportGenerator(
+            branding_service,
+            app_paths.reports_dir,
+            default_profile_id=config.branding_profile,
+        )
         config_store = RuntimeConfigStore(app_paths, database=database)
         config = config_store.load()
         return cls(
@@ -56,6 +66,8 @@ class ApplicationContext:
             audit_engine=audit_engine,
             analysis_workflow=analysis_workflow,
             business_intelligence=business_intelligence,
+            branding_service=branding_service,
+            report_generator=report_generator,
             config_store=config_store,
             config=config,
         )
