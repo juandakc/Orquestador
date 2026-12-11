@@ -26,6 +26,19 @@ _MODEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}\Z")
 _MAX_RESPONSE_ENVELOPE_BYTES = 8192
 
 
+def _objeto_sin_claves_duplicadas(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("La respuesta repite una clave JSON.")
+        result[key] = value
+    return result
+
+
+def _rechazar_valor_no_finito(value):
+    raise ValueError(f"Valor JSON no permitido: {value}")
+
+
 class OllamaTransport(Protocol):
     def post(
         self,
@@ -119,9 +132,13 @@ class OllamaProvider:
             raise AIOutputLimitError("La respuesta excede el límite de transporte.")
 
         try:
-            response = json.loads(response_body)
+            response = json.loads(
+                response_body.decode("utf-8"),
+                object_pairs_hook=lambda pairs: _objeto_sin_claves_duplicadas(pairs),
+                parse_constant=_rechazar_valor_no_finito,
+            )
             content = response["message"]["content"]
-        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError):
+        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, ValueError, RecursionError):
             raise AIProviderResponseError("Ollama devolvió una respuesta inválida.") from None
         if not isinstance(content, str):
             raise AIProviderResponseError("Ollama devolvió una respuesta inválida.")

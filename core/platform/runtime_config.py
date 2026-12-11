@@ -30,6 +30,19 @@ _LEGACY_CONFIG_FIELDS = frozenset(
 )
 
 
+def _objeto_sin_claves_duplicadas(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("La configuración repite una clave JSON.")
+        result[key] = value
+    return result
+
+
+def _rechazar_valor_no_finito(value):
+    raise ValueError(f"Valor JSON no permitido: {value}")
+
+
 @dataclass(frozen=True)
 class RuntimeConfig:
     """Opciones de ejecución V1; nunca contiene credenciales ni secretos."""
@@ -131,8 +144,12 @@ class RuntimeConfigStore:
             )
 
         try:
-            payload = json.loads(row["config_json"])
-        except (TypeError, json.JSONDecodeError) as exc:
+            payload = json.loads(
+                row["config_json"],
+                object_pairs_hook=_objeto_sin_claves_duplicadas,
+                parse_constant=_rechazar_valor_no_finito,
+            )
+        except Exception as exc:
             raise ConfigCorruptionError("La configuración guardada no contiene JSON válido.") from exc
 
         if not isinstance(payload, dict):

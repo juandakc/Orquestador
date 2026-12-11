@@ -266,7 +266,7 @@ class AIGateway:
                 object_pairs_hook=object_without_duplicate_keys,
                 parse_constant=reject_non_finite,
             )
-        except (json.JSONDecodeError, ValueError):
+        except Exception:
             raise AIResponseValidationError(
                 "La respuesta estructurada no contiene JSON válido."
             ) from None

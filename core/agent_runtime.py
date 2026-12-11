@@ -187,6 +187,27 @@ IDENTIFICADORES = (
 )
 
 
+def _objeto_json_sin_duplicados(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("La respuesta JSON repite una clave.")
+        result[key] = value
+    return result
+
+
+def _rechazar_json_no_finito(value):
+    raise ValueError(f"Valor JSON no permitido: {value}")
+
+
+def _json_seguro(texto):
+    return json.loads(
+        texto,
+        object_pairs_hook=_objeto_json_sin_duplicados,
+        parse_constant=_rechazar_json_no_finito,
+    )
+
+
 class OllamaLocal:
     """Cliente HTTP restringido al servicio Ollama de este equipo."""
 
@@ -204,7 +225,7 @@ class OllamaLocal:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
             with opener.open(request, timeout=self.timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
+                return _json_seguro(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             detalle = exc.read().decode("utf-8", errors="replace").strip()
             try:
@@ -221,7 +242,7 @@ class OllamaLocal:
             raise ErrorAgentes(
                 "No se pudo conectar con Ollama local. Comprueba que el servicio esté iniciado."
             ) from exc
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
             raise ErrorAgentes("Ollama devolvió una respuesta inválida.") from exc
 
     def modelos(self) -> list[str]:
@@ -326,8 +347,8 @@ class OllamaLocal:
             }
             respuesta = self._request_json("/api/chat", solicitud_ollama)
         try:
-            return json.loads(respuesta["message"]["content"])
-        except (KeyError, TypeError, json.JSONDecodeError) as exc:
+            return _json_seguro(respuesta["message"]["content"])
+        except (KeyError, TypeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
             raise ErrorAgentes("El agente planificador devolvió un plan inválido.") from exc
 
 
