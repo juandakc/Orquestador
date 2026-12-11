@@ -1,5 +1,7 @@
 """Workspace para configurar, ejecutar y revisar análisis auditados."""
 
+from ui.table_style import configure_data_table
+
 import logging
 import re
 
@@ -191,6 +193,7 @@ class AnalysisPage(QWidget):
         layout.addLayout(metric_heading)
 
         self.metric_table = QTableWidget(0, 4)
+        configure_data_table(self.metric_table)
         self.metric_table.setHorizontalHeaderLabels(
             ("Nombre", "Columna", "Operación", "Acción")
         )
@@ -204,6 +207,7 @@ class AnalysisPage(QWidget):
         filter_heading.addWidget(self.add_filter_button)
         layout.addLayout(filter_heading)
         self.filter_table = QTableWidget(0, 4)
+        configure_data_table(self.filter_table)
         self.filter_table.setHorizontalHeaderLabels(
             ("Columna", "Condición", "Valor", "Acción")
         )
@@ -227,6 +231,7 @@ class AnalysisPage(QWidget):
 
         layout.addWidget(QLabel("Resultados"))
         self.result_table = QTableWidget(0, 0)
+        configure_data_table(self.result_table)
         self.result_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.result_table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.result_table, 1)
