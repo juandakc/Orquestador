@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from core.ingestion.preparation import DatasetPreparationService
+
 from .database import SQLiteDatabase
 from .paths import AppPaths
 from .projects import ProjectService
@@ -17,6 +19,7 @@ class ApplicationContext:
     database: SQLiteDatabase
     projects: ProjectService
     source_files: SourceFileService
+    dataset_preparation: DatasetPreparationService
     config_store: RuntimeConfigStore
     config: RuntimeConfig
 
@@ -27,6 +30,7 @@ class ApplicationContext:
         database = SQLiteDatabase(app_paths.database_path)
         projects = ProjectService(app_paths, database=database)
         source_files = SourceFileService(app_paths, database=database)
+        dataset_preparation = DatasetPreparationService()
         config_store = RuntimeConfigStore(app_paths, database=database)
         config = config_store.load()
         return cls(
@@ -34,6 +38,7 @@ class ApplicationContext:
             database=database,
             projects=projects,
             source_files=source_files,
+            dataset_preparation=dataset_preparation,
             config_store=config_store,
             config=config,
         )
