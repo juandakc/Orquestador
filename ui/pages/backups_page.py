@@ -8,6 +8,7 @@ from datetime import datetime
 from PySide6.QtCore import QRegularExpression, QThread, Qt, QTimer, Signal
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import (
+    QComboBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.ai.errors import AIGatewayError
 from core.platform.backups import (
     BackupApprovalRequiredError,
     BackupIntegrityError,
@@ -104,6 +106,31 @@ class _BackupTask(QThread):
         return "No se pudo completar la operación. Revisa el registro local."
 
 
+class _OllamaModelsTask(QThread):
+    succeeded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, provider, parent=None):
+        super().__init__(parent)
+        self.provider = provider
+
+    def run(self):
+        try:
+            models = self.provider.list_models()
+        except AIGatewayError as exc:
+            self.failed.emit(str(exc))
+        except Exception as exc:
+            logger.error(
+                "Ollama model catalog discovery failed error_type=%s",
+                type(exc).__name__,
+            )
+            self.failed.emit(
+                "No se pudo consultar el catálogo local. Verifica que Ollama esté iniciado."
+            )
+        else:
+            self.succeeded.emit(models)
+
+
 class BackupsPage(QWidget):
     """Lista, verifica, crea y restaura respaldos sin bloquear la interfaz."""
 
@@ -126,6 +153,7 @@ class BackupsPage(QWidget):
         self.manual_backups_enabled = manual_backups_enabled
         self.entries = []
         self._task = None
+        self._models_task = None
         self._pending_message = None
         self._refresh_after_task = False
         self._startup_backup_check_pending = True
@@ -157,7 +185,11 @@ class BackupsPage(QWidget):
         config_heading = QLabel("Programación y retención")
         config_heading.setObjectName("sectionTitle")
         config_form = QFormLayout()
-        self.ai_model_input = QLineEdit(self.runtime_config.ai_model)
+        self.ai_model_combo = QComboBox()
+        self.ai_model_combo.setEditable(True)
+        self.ai_model_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.ai_model_input = self.ai_model_combo.lineEdit()
+        self.ai_model_input.setText(self.runtime_config.ai_model)
         self.ai_model_input.setPlaceholderText("Nombre de un modelo Ollama ya descargado")
         model_pattern = QRegularExpression(
             r"(?:[A-Za-z0-9][A-Za-z0-9._:/-]{0,127})?"
@@ -165,7 +197,19 @@ class BackupsPage(QWidget):
         self.ai_model_input.setValidator(
             QRegularExpressionValidator(model_pattern, self.ai_model_input)
         )
-        config_form.addRow("Modelo local de IA", self.ai_model_input)
+        model_controls = QWidget()
+        model_controls_layout = QHBoxLayout(model_controls)
+        model_controls_layout.setContentsMargins(0, 0, 0, 0)
+        model_controls_layout.addWidget(self.ai_model_combo, 1)
+        self.detect_models_button = QPushButton("Detectar modelos")
+        self.detect_models_button.setEnabled(self.ollama_provider is not None)
+        model_controls_layout.addWidget(self.detect_models_button)
+        config_form.addRow("Modelo local de IA", model_controls)
+        self.model_discovery_status = QLabel(
+            "Catálogo local sin consultar. Puedes escribir un identificador válido."
+        )
+        self.model_discovery_status.setWordWrap(True)
+        config_form.addRow("", self.model_discovery_status)
         ai_model_help = QLabel(
             "Se usa solo para propuestas de análisis. Una configuración de IA externa no autoriza transferencias."
         )
@@ -245,11 +289,69 @@ class BackupsPage(QWidget):
         self.create_button.clicked.connect(self.create_backup)
         self.refresh_button.clicked.connect(self.refresh)
         self.save_config_button.clicked.connect(self.save_configuration)
+        self.detect_models_button.clicked.connect(self.refresh_ai_models)
         self.verify_button.clicked.connect(self.verify_selected)
         self.restore_button.clicked.connect(self.restore_selected)
         self.backup_table.itemSelectionChanged.connect(self._update_action_state)
         self._set_busy(False)
         self.refresh()
+
+    @property
+    def models_in_progress(self) -> bool:
+        return self._models_task is not None and self._models_task.isRunning()
+
+    def refresh_ai_models(self):
+        if self.ollama_provider is None:
+            self.model_discovery_status.setText(
+                "La detección de modelos locales no está configurada."
+            )
+            return None
+        if self.models_in_progress:
+            return self._models_task
+
+        task = _OllamaModelsTask(self.ollama_provider, self)
+        self._models_task = task
+        task.succeeded.connect(self._on_models_loaded)
+        task.failed.connect(self._on_models_failed)
+        task.finished.connect(self._on_models_finished)
+        self.detect_models_button.setEnabled(False)
+        self.model_discovery_status.setText("Consultando modelos locales de Ollama...")
+        task.start()
+        return task
+
+    def _on_models_loaded(self, models):
+        current_model = self.ai_model_input.text()
+        self.ai_model_combo.blockSignals(True)
+        self.ai_model_combo.clear()
+        self.ai_model_combo.addItems(models)
+        self.ai_model_combo.setCurrentText(current_model)
+        self.ai_model_combo.blockSignals(False)
+
+        if not models:
+            self.model_discovery_status.setText(
+                "Ollama está disponible, pero no hay modelos instalados."
+            )
+        elif current_model and current_model not in models:
+            self.model_discovery_status.setText(
+                f"Se encontraron {len(models)} modelos. El modelo guardado no aparece "
+                "en el catálogo; selecciona uno disponible o corrige el identificador."
+            )
+        else:
+            self.model_discovery_status.setText(
+                f"{len(models)} modelo(s) local(es) disponible(s)."
+            )
+
+    def _on_models_failed(self, message):
+        self.model_discovery_status.setText(
+            f"No se pudo consultar el catálogo local: {message}"
+        )
+
+    def _on_models_finished(self):
+        task = self._models_task
+        self._models_task = None
+        self.detect_models_button.setEnabled(self.ollama_provider is not None)
+        if task is not None:
+            task.deleteLater()
 
     @staticmethod
     def _security_summary(config: RuntimeConfig) -> str:
