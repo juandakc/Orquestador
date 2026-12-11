@@ -141,6 +141,17 @@ class ReportGenerationTests(unittest.TestCase):
         self.assertFalse(artifact.draft)
         self.assertNotIn("BORRADOR", str(workbook["INFORME"]["A2"].value))
 
+    def test_preview_file_tampering_blocks_finalization(self):
+        preview = self.generator.preview(
+            self.business_result,
+            ReportFormat.PDF,
+            title="Informe financiero",
+        )
+        preview.path.write_bytes(b"archivo modificado")
+
+        with self.assertRaises(StaleReportPreviewError):
+            self.generator.finalize(preview, self.business_result, approved=True)
+
     def test_preview_cannot_be_finalized_with_changed_business_data(self):
         preview = self.generator.preview(
             self.business_result,
