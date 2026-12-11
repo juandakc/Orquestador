@@ -844,7 +844,13 @@ class AnalysisPage(QWidget):
             result = self.analysis_workflow.execute(self.preparation, request)
             self.analysis_attempted.emit(result, request)
         except Exception as exc:
-            self.status_label.setText(f"No se pudo completar el análisis: {exc}")
+            logger.error(
+                "Analysis execution failed error_type=%s",
+                type(exc).__name__,
+            )
+            self.status_label.setText(
+                "No se pudo completar el análisis. Revisa los datos e inténtalo nuevamente."
+            )
             self.run_button.setEnabled(True)
             return None
         finally:
