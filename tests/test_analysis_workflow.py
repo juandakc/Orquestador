@@ -139,7 +139,7 @@ class AnalysisWorkflowTests(unittest.TestCase):
         self.assertEqual(result.audit_report.status.value, "failed")
 
     def test_quality_warnings_remain_visible_without_blocking_reportability(self):
-        self.write_source(("100.50", "100.50", "50.25"))
+        self.write_source(("100.50", "200.00", "100.50"))
         preparation = self.prepare()
 
         result = self.workflow.execute(preparation, self.request)
