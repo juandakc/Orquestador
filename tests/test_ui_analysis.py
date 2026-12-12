@@ -152,9 +152,7 @@ class AnalysisPageTests(unittest.TestCase):
         page.ai_planner = FakeAIPlanner()
         page.set_preparation(self.preparation)
         page.plan_request_input.setPlainText("Total importe por estado de pago")
-        window.current_page = "analysis"
-        window.workflow_step = 3
-        window._update_workflow_controls()
+        window.navigate("analysis")
 
         self.assertTrue(window.continue_button.isEnabled())
         self.assertEqual(window.continue_button.text(), "Proponer análisis")
