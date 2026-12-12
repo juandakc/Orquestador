@@ -75,7 +75,8 @@ class ReportsPage(QWidget):
         self.build_insights_button.hide()
         layout.addWidget(self.build_insights_button)
 
-        layout.addWidget(QLabel("Hechos verificados"))
+        self.facts_heading = QLabel("Hechos verificados")
+        layout.addWidget(self.facts_heading)
         self.facts_table = QTableWidget(0, 5)
         configure_data_table(self.facts_table)
         self.facts_table.setHorizontalHeaderLabels(
@@ -86,7 +87,8 @@ class ReportsPage(QWidget):
         self.facts_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         layout.addWidget(self.facts_table)
 
-        layout.addWidget(QLabel("Advertencias y limitaciones"))
+        self.limitations_heading = QLabel("Advertencias y limitaciones")
+        layout.addWidget(self.limitations_heading)
         self.limitations_list = QListWidget()
         self.limitations_list.setMaximumHeight(105)
         layout.addWidget(self.limitations_list)
@@ -108,6 +110,7 @@ class ReportsPage(QWidget):
 
         self.preview_label = QLabel("Vista previa: no generada")
         self.preview_label.setWordWrap(True)
+        self.preview_label.hide()
         layout.addWidget(self.preview_label)
         preview_actions = QHBoxLayout()
         self.open_preview_button = QPushButton("Abrir vista previa")
@@ -121,6 +124,7 @@ class ReportsPage(QWidget):
             "He abierto y revisado la vista previa; autorizo finalizar este informe."
         )
         self.approval_check.setEnabled(False)
+        self.approval_check.hide()
         layout.addWidget(self.approval_check)
 
         final_actions = QHBoxLayout()
@@ -130,6 +134,7 @@ class ReportsPage(QWidget):
         self.finalize_button.hide()
         self.open_artifact_button = QPushButton("Abrir informe final")
         self.open_artifact_button.setEnabled(False)
+        self.open_artifact_button.hide()
         final_actions.addWidget(self.finalize_button)
         final_actions.addWidget(self.open_artifact_button)
         layout.addLayout(final_actions)
@@ -141,6 +146,7 @@ class ReportsPage(QWidget):
         layout.addWidget(self.status_label)
         self.artifact_label = QLabel()
         self.artifact_label.setWordWrap(True)
+        self.artifact_label.hide()
         layout.addWidget(self.artifact_label)
         layout.addStretch(1)
 
@@ -162,8 +168,16 @@ class ReportsPage(QWidget):
         self.artifact = None
         self.facts_table.clearContents()
         self.facts_table.setRowCount(0)
+        self.facts_table.hide()
+        self.facts_heading.hide()
         self.limitations_list.clear()
+        self.limitations_list.hide()
+        self.limitations_heading.hide()
         self.preview_label.setText("Vista previa: no generada")
+        self.preview_label.hide()
+        self.approval_check.hide()
+        self.artifact_label.hide()
+        self.open_artifact_button.hide()
         self.artifact_label.clear()
         self.approval_check.setChecked(False)
         self.approval_check.setEnabled(False)
@@ -211,6 +225,10 @@ class ReportsPage(QWidget):
             return None
         self.business_result = result
         self._render_business_result(result)
+        self.facts_heading.show()
+        self.facts_table.show()
+        self.limitations_heading.show()
+        self.limitations_list.show()
         self.preview_button.setEnabled(result.reportable)
         self.status_label.setText(
             f"BI construido: {len(result.facts)} hechos verificados y "
@@ -293,12 +311,14 @@ class ReportsPage(QWidget):
 
         self.preview = preview
         self.preview_opened = False
+        self.preview_label.show()
         self.preview_label.setText(
             f"BORRADOR · {preview.format.value.upper()} · {preview.path.name}"
         )
         self.open_preview_button.setEnabled(True)
         self.approval_check.setChecked(False)
         self.approval_check.setEnabled(False)
+        self.approval_check.hide()
         self.finalize_button.setEnabled(False)
         self.status_label.setText(
             "Vista previa generada. Ábrela y revísala antes de autorizar el informe final."
@@ -313,6 +333,7 @@ class ReportsPage(QWidget):
         opened = QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.preview.path)))
         self.preview_opened = bool(opened)
         self.approval_check.setEnabled(self.preview_opened)
+        self.approval_check.setVisible(self.preview_opened)
         if self.preview_opened:
             self.status_label.setText(
                 "Vista previa abierta. Después de revisarla puedes autorizar su finalización."
@@ -373,6 +394,8 @@ class ReportsPage(QWidget):
         self.finalize_button.setEnabled(False)
         self.open_preview_button.setEnabled(False)
         self.open_artifact_button.setEnabled(True)
+        self.artifact_label.show()
+        self.open_artifact_button.show()
         self.artifact_label.setText(
             f"Informe final: {artifact.path.name}\n"
             f"SHA-256: {artifact.sha256}\n"
