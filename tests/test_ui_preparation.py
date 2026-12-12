@@ -113,14 +113,9 @@ class PreparationDialogTests(unittest.TestCase):
         self.dialog.header_row_spin.setValue(1)
         self.dialog.build_dataset()
 
-        self.dialog.validate_mappings()
-        self.assertEqual(self.dialog.preparation_result.status.value, "mapping_invalid")
-        self.assertFalse(self.dialog.preparation_result.ready_for_semantic_analysis)
-
-        for row in range(self.dialog.mapping_table.rowCount()):
-            checkbox = self.dialog.mapping_table.cellWidget(row, 5)
-            self.assertIsInstance(checkbox, QCheckBox)
-            checkbox.setChecked(True)
+        self.assertIsNone(self.dialog.validate_mappings())
+        self.assertIn("Confirma las asignaciones", self.dialog.status_label.text())
+        self.dialog.confirm_all_checkbox.setChecked(True)
 
         self.dialog.validate_mappings()
         self.assertTrue(self.dialog.preparation_result.ready_for_semantic_analysis)
@@ -138,14 +133,11 @@ class PreparationDialogTests(unittest.TestCase):
 
         currency_type = self.dialog.mapping_table.cellWidget(1, 2)
         currency_code = self.dialog.mapping_table.cellWidget(1, 4)
-        confirmation = self.dialog.mapping_table.cellWidget(1, 5)
         self.assertIsInstance(currency_type, QComboBox)
         self.assertIsInstance(currency_code, QLineEdit)
-        self.assertIsInstance(confirmation, QCheckBox)
         currency_type.setCurrentText("Moneda")
         currency_code.setText("COP")
-        for row in range(self.dialog.mapping_table.rowCount()):
-            self.dialog.mapping_table.cellWidget(row, 5).setChecked(True)
+        self.dialog.confirm_all_checkbox.setChecked(True)
 
         self.dialog.validate_mappings()
 
