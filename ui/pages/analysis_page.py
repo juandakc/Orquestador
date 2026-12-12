@@ -101,6 +101,7 @@ class AnalysisPage(QWidget):
     analysis_completed = Signal(object)
     analysis_attempted = Signal(object, object)
     plan_ready = Signal(object)
+    plan_invalidated = Signal()
     planning_finished = Signal()
 
     def __init__(self, analysis_workflow, parent=None, *, ai_planner=None):
@@ -410,6 +411,7 @@ class AnalysisPage(QWidget):
             self.plan_status_label.setText(
                 "La solicitud cambió. Genera y revisa una nueva propuesta."
             )
+            self.plan_invalidated.emit()
 
     def propose_ai_plan(self):
         if self.ai_planner is None:
@@ -896,6 +898,7 @@ class AnalysisPage(QWidget):
             self.status_label.setText(result.error or "El análisis no pudo ejecutarse.")
             self.audit_label.setText("Auditoría: no ejecutada")
             self.warnings_label.setText("\n".join(result.warnings))
+            self.analysis_completed.emit(result)
             return result
         if result.status is WorkflowStatus.AUDIT_FAILED or not result.reportable:
             self.status_label.setText(result.error or "El resultado no superó la auditoría.")
@@ -905,6 +908,7 @@ class AnalysisPage(QWidget):
                     finding.message for finding in result.audit_report.findings
                 ]
                 self.warnings_label.setText("\n".join(findings or result.warnings))
+            self.analysis_completed.emit(result)
             return result
 
         self._render_result(result, request)
