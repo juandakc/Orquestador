@@ -118,7 +118,7 @@ class UploadFirstWorkflowTests(unittest.TestCase):
     def test_confirming_inline_review_advances_to_analysis(self):
         source = Path(self.temp_dir.name) / "Cartera.csv"
         source.write_text(
-            "Estado de pago,Importe\\nPagadas,150000\\nPor Pagar,50000\\n",
+            "Estado de pago,Importe\nPagadas,150000\nPor Pagar,50000\n",
             encoding="utf-8",
         )
         page = self.window.pages["data"]
