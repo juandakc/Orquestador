@@ -217,6 +217,47 @@ class UploadFirstWorkflowTests(unittest.TestCase):
         self.assertTrue(self.window.current_preparation.ready_for_semantic_analysis)
         self.assertEqual(self.window.workflow_progress.value(), 4)
 
+    def test_report_stage_uses_one_primary_action_for_bi_preview_and_approval(self):
+        from types import SimpleNamespace
+
+        reports = self.window.pages["reports"]
+        self.window.current_page = "reports"
+        self.window.workflow_step = 6
+        self.window.current_workflow_result = SimpleNamespace(reportable=True)
+        reports.business_result = None
+        reports.preview = None
+        reports.preview_opened = False
+        reports.artifact = None
+        self.window._update_workflow_controls()
+
+        self.assertEqual(self.window.continue_button.text(), "Preparar informe")
+        self.assertTrue(self.window.continue_button.isEnabled())
+        self.assertTrue(reports.build_insights_button.isHidden())
+        self.assertTrue(reports.preview_button.isHidden())
+        self.assertTrue(reports.open_preview_button.isHidden())
+        self.assertTrue(reports.finalize_button.isHidden())
+
+        reports.business_result = SimpleNamespace(reportable=True)
+        self.window._update_workflow_controls()
+        self.assertEqual(self.window.continue_button.text(), "Generar vista previa")
+
+        reports.preview = object()
+        self.window._update_workflow_controls()
+        self.assertEqual(self.window.continue_button.text(), "Abrir vista previa")
+
+        reports.preview_opened = True
+        reports.approval_check.setEnabled(True)
+        reports.approval_check.setChecked(False)
+        self.window._update_workflow_controls()
+        self.assertFalse(self.window.continue_button.isEnabled())
+
+        reports.approval_check.setChecked(True)
+        self.assertEqual(
+            self.window.continue_button.text(),
+            "Aprobar y generar informe",
+        )
+        self.assertTrue(self.window.continue_button.isEnabled())
+
     def test_non_reportable_analysis_stays_in_results_and_blocks_report_step(self):
         from types import SimpleNamespace
         from unittest.mock import patch
