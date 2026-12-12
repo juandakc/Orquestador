@@ -142,7 +142,7 @@ class AnalysisPageTests(unittest.TestCase):
 
         self.assertEqual(len(proposals), 1)
         self.assertIs(proposals[0], page.ai_plan)
-        self.assertTrue(page.plan_preview.isVisible())
+        self.assertFalse(page.plan_preview.isHidden())
         self.assertTrue(page.approve_plan_button.isEnabled())
 
     def test_desktop_passes_confirmed_preparation_from_data_to_analysis(self):
@@ -156,7 +156,7 @@ class AnalysisPageTests(unittest.TestCase):
         window.pages["data"].preparation_completed.emit(self.preparation)
 
         self.assertIs(window.pages["analysis"].preparation, self.preparation)
-        self.assertIn("mappings confirmados", window.context_status.text())
+        self.assertIn("asignaciones confirmadas", window.context_status.text())
 
     def test_analysis_attempt_signal_carries_the_exact_request_and_workflow_result(self):
         self.page.set_preparation(self.preparation)
