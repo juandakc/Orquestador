@@ -100,6 +100,8 @@ class AnalysisPage(QWidget):
 
     analysis_completed = Signal(object)
     analysis_attempted = Signal(object, object)
+    plan_ready = Signal(object)
+    planning_finished = Signal()
 
     def __init__(self, analysis_workflow, parent=None, *, ai_planner=None):
         super().__init__(parent)
@@ -176,8 +178,19 @@ class AnalysisPage(QWidget):
         self.plan_preview.setReadOnly(True)
         self.plan_preview.setMaximumHeight(180)
         self.plan_preview.setPlaceholderText("La propuesta revisable aparecerá aquí.")
+        self.plan_preview.hide()
+        self.approve_plan_button.hide()
         plan_layout.addWidget(self.plan_preview)
         layout.addWidget(plan_box)
+
+        self.manual_toggle = QPushButton("Mostrar opciones avanzadas")
+        self.manual_toggle.setCheckable(True)
+        self.manual_toggle.setChecked(False)
+        self.manual_toggle.setAccessibleName("Mostrar u ocultar configuración manual avanzada")
+        layout.addWidget(self.manual_toggle)
+        self.manual_box = QGroupBox("Configuración manual avanzada")
+        manual_layout = QVBoxLayout(self.manual_box)
+        self.manual_box.hide()
 
         grouping = QWidget()
         grouping_layout = QFormLayout(grouping)
@@ -186,14 +199,14 @@ class AnalysisPage(QWidget):
         self.grand_total_check = QCheckBox("Incluir total general")
         grouping_layout.addRow("Agrupar por", self.group_combo)
         grouping_layout.addRow("", self.grand_total_check)
-        layout.addWidget(grouping)
+        manual_layout.addWidget(grouping)
 
         metric_heading = QHBoxLayout()
         metric_heading.addWidget(QLabel("Métricas"))
         metric_heading.addStretch(1)
         self.add_metric_button = QPushButton("Agregar métrica")
         metric_heading.addWidget(self.add_metric_button)
-        layout.addLayout(metric_heading)
+        manual_layout.addLayout(metric_heading)
 
         self.metric_table = QTableWidget(0, 4)
         configure_data_table(self.metric_table)
@@ -201,47 +214,50 @@ class AnalysisPage(QWidget):
             ("Nombre", "Columna", "Operación", "Acción")
         )
         self.metric_table.horizontalHeader().setStretchLastSection(True)
-        layout.addWidget(self.metric_table)
+        manual_layout.addWidget(self.metric_table)
 
         filter_heading = QHBoxLayout()
         filter_heading.addWidget(QLabel("Filtros"))
         filter_heading.addStretch(1)
         self.add_filter_button = QPushButton("Agregar filtro")
         filter_heading.addWidget(self.add_filter_button)
-        layout.addLayout(filter_heading)
+        manual_layout.addLayout(filter_heading)
         self.filter_table = QTableWidget(0, 4)
         configure_data_table(self.filter_table)
         self.filter_table.setHorizontalHeaderLabels(
             ("Columna", "Condición", "Valor", "Acción")
         )
         self.filter_table.horizontalHeader().setStretchLastSection(True)
-        layout.addWidget(self.filter_table)
+        manual_layout.addWidget(self.filter_table)
 
         self.run_button = QPushButton("Ejecutar análisis y auditoría")
         self.run_button.setObjectName("primaryButton")
         self.run_button.setEnabled(False)
-        layout.addWidget(self.run_button)
+        manual_layout.addWidget(self.run_button)
+        layout.addWidget(self.manual_box)
 
-        self.status_label = QLabel("Prepara un archivo desde la sección Datos para comenzar.")
+        self.results_box = QGroupBox("Resultados y verificación")
+        results_layout = QVBoxLayout(self.results_box)
+        self.status_label = QLabel("Los resultados aparecerán después de ejecutar el análisis.")
         self.status_label.setWordWrap(True)
-        layout.addWidget(self.status_label)
+        results_layout.addWidget(self.status_label)
         self.coverage_label = QLabel("Cobertura: sin ejecución")
         self.coverage_label.setObjectName("muted")
-        layout.addWidget(self.coverage_label)
+        results_layout.addWidget(self.coverage_label)
         self.audit_label = QLabel("Auditoría: no ejecutada")
         self.audit_label.setWordWrap(True)
-        layout.addWidget(self.audit_label)
-
-        layout.addWidget(QLabel("Resultados"))
+        results_layout.addWidget(self.audit_label)
+        results_layout.addWidget(QLabel("Resultados"))
         self.result_table = QTableWidget(0, 0)
         configure_data_table(self.result_table)
         self.result_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.result_table.horizontalHeader().setStretchLastSection(True)
-        layout.addWidget(self.result_table, 1)
-
+        results_layout.addWidget(self.result_table)
         self.warnings_label = QLabel()
         self.warnings_label.setWordWrap(True)
-        layout.addWidget(self.warnings_label)
+        results_layout.addWidget(self.warnings_label)
+        self.results_box.hide()
+        layout.addWidget(self.results_box, 1)
 
         self.add_metric_button.clicked.connect(self.add_metric)
         self.add_filter_button.clicked.connect(self.add_filter)
@@ -250,6 +266,13 @@ class AnalysisPage(QWidget):
         self.approve_plan_button.clicked.connect(self.approve_ai_plan)
         self.plan_request_input.textChanged.connect(self._invalidate_ai_plan)
         self.group_combo.currentIndexChanged.connect(self._update_grand_total_state)
+        self.manual_toggle.toggled.connect(self._toggle_manual_options)
+
+    def _toggle_manual_options(self, expanded):
+        self.manual_box.setVisible(expanded)
+        self.manual_toggle.setText(
+            "Ocultar opciones avanzadas" if expanded else "Mostrar opciones avanzadas"
+        )
 
     def set_preparation(self, preparation):
         """Recibe exclusivamente el resultado de preparación generado en Datos."""
@@ -265,6 +288,7 @@ class AnalysisPage(QWidget):
         self.result_table.setRowCount(0)
         self.result_table.setColumnCount(0)
         self.warnings_label.clear()
+        self.results_box.hide()
         self.coverage_label.setText("Cobertura: sin ejecución")
         self.audit_label.setText("Auditoría: no ejecutada")
         self.metric_table.setRowCount(0)
@@ -369,7 +393,9 @@ class AnalysisPage(QWidget):
     def _clear_ai_plan(self):
         self.ai_plan = None
         self.approve_plan_button.setEnabled(False)
+        self.approve_plan_button.hide()
         self.plan_preview.clear()
+        self.plan_preview.hide()
 
     def _invalidate_ai_plan(self):
         if self._plan_task is not None:
@@ -449,7 +475,10 @@ class AnalysisPage(QWidget):
             return
         self.ai_plan = plan
         self.plan_preview.setPlainText(self._format_plan(plan))
+        self.plan_preview.show()
+        self.approve_plan_button.setVisible(plan.is_executable)
         self.approve_plan_button.setEnabled(plan.is_executable)
+        self.plan_ready.emit(plan)
         if plan.clarification_questions:
             self.plan_status_label.setText(
                 "Responde las preguntas de aclaración y solicita una nueva propuesta; este plan no se ejecutará."
@@ -476,6 +505,7 @@ class AnalysisPage(QWidget):
             self._plan_task = None
             self._plan_cancellation = None
         self._update_plan_button_state()
+        self.planning_finished.emit()
 
     def _format_plan(self, plan: AIAnalysisPlan) -> str:
         lines = [
@@ -827,6 +857,7 @@ class AnalysisPage(QWidget):
         """Ejecuta análisis + auditoría; resultados fallidos nunca quedan visibles como verificados."""
         self.last_result = None
         self.analysis_completed.emit(None)
+        self.results_box.show()
         self.result_table.clear()
         self.result_table.setRowCount(0)
         self.result_table.setColumnCount(0)
