@@ -126,7 +126,9 @@ class UploadFirstWorkflowTests(unittest.TestCase):
         page._open_preparation()
         review = page.preparation_dialog
         preparation_events = []
+        review_events = []
         page.preparation_completed.connect(preparation_events.append)
+        review.preparation_ready.connect(review_events.append)
 
         self.assertEqual(review.sheet_combo.currentIndex(), 0)
         review.build_dataset()
@@ -138,6 +140,7 @@ class UploadFirstWorkflowTests(unittest.TestCase):
             result.ready_for_semantic_analysis,
             getattr(result.mapping_validation, "errors", None),
         )
+        self.assertEqual(len(review_events), 1)
         self.assertEqual(len(preparation_events), 1)
         self.assertEqual(self.window.current_page, "analysis")
         self.assertEqual(self.window.workflow_progress.value(), 3)
