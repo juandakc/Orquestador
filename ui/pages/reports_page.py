@@ -40,6 +40,7 @@ class ReportsPage(QWidget):
     """Solo genera informes desde BI verificado y exige abrir/revisar el borrador."""
 
     report_finalized = Signal(object)
+    workflow_state_changed = Signal()
 
     def __init__(self, business_intelligence_engine, report_generator, parent=None):
         super().__init__(parent)
@@ -72,6 +73,7 @@ class ReportsPage(QWidget):
         self.build_insights_button = QPushButton("Construir hechos y limitaciones")
         self.build_insights_button.setObjectName("primaryButton")
         self.build_insights_button.setEnabled(False)
+        self.build_insights_button.hide()
         layout.addWidget(self.build_insights_button)
 
         layout.addWidget(QLabel("Hechos verificados"))
@@ -102,6 +104,7 @@ class ReportsPage(QWidget):
 
         self.preview_button = QPushButton("Generar vista previa")
         self.preview_button.setEnabled(False)
+        self.preview_button.hide()
         layout.addWidget(self.preview_button)
 
         self.preview_label = QLabel("Vista previa: no generada")
@@ -110,6 +113,7 @@ class ReportsPage(QWidget):
         preview_actions = QHBoxLayout()
         self.open_preview_button = QPushButton("Abrir vista previa")
         self.open_preview_button.setEnabled(False)
+        self.open_preview_button.hide()
         preview_actions.addWidget(self.open_preview_button)
         preview_actions.addStretch(1)
         layout.addLayout(preview_actions)
@@ -124,6 +128,7 @@ class ReportsPage(QWidget):
         self.finalize_button = QPushButton("Aprobar y generar informe final")
         self.finalize_button.setObjectName("primaryButton")
         self.finalize_button.setEnabled(False)
+        self.finalize_button.hide()
         self.open_artifact_button = QPushButton("Abrir informe final")
         self.open_artifact_button.setEnabled(False)
         final_actions.addWidget(self.finalize_button)
@@ -174,6 +179,7 @@ class ReportsPage(QWidget):
                 "Completa un análisis auditado antes de construir hechos o generar informes."
             )
             self.build_insights_button.setEnabled(False)
+            self.workflow_state_changed.emit()
             return
 
         analysis = workflow_result.analysis_result
@@ -186,6 +192,7 @@ class ReportsPage(QWidget):
             "Análisis verificado. Puedes construir los hechos y limitaciones para el informe."
         )
         self.build_insights_button.setEnabled(True)
+        self.workflow_state_changed.emit()
 
     def build_business_intelligence(self):
         self.business_result = None
@@ -195,11 +202,13 @@ class ReportsPage(QWidget):
             self.status_label.setText(
                 "Se requiere un análisis auditado y verificado para construir BI."
             )
+            self.workflow_state_changed.emit()
             return None
         try:
             result = self.business_intelligence_engine.build(self.workflow_result)
         except BusinessIntelligenceError as exc:
             self.status_label.setText(str(exc))
+            self.workflow_state_changed.emit()
             return None
         self.business_result = result
         self._render_business_result(result)
@@ -208,6 +217,7 @@ class ReportsPage(QWidget):
             f"BI construido: {len(result.facts)} hechos verificados y "
             f"{len(result.limitations)} limitaciones."
         )
+        self.workflow_state_changed.emit()
         return result
 
     def _render_business_result(self, result):
@@ -256,6 +266,7 @@ class ReportsPage(QWidget):
         self.artifact = None
         self.artifact_label.clear()
         self.open_artifact_button.setEnabled(False)
+        self.workflow_state_changed.emit()
 
     def generate_preview(self):
         self._invalidate_preview()
@@ -278,6 +289,7 @@ class ReportsPage(QWidget):
                     "Verifica los permisos y el espacio disponible para guardar el borrador.",
                 )
             )
+            self.workflow_state_changed.emit()
             return None
 
         self.preview = preview
@@ -292,6 +304,7 @@ class ReportsPage(QWidget):
         self.status_label.setText(
             "Vista previa generada. Ábrela y revísala antes de autorizar el informe final."
         )
+        self.workflow_state_changed.emit()
         return preview
 
     def open_preview(self):
@@ -309,6 +322,7 @@ class ReportsPage(QWidget):
             self.status_label.setText(
                 "El sistema no pudo abrir la vista previa. Revisa el archivo manualmente."
             )
+        self.workflow_state_changed.emit()
         return self.preview_opened
 
     def _update_finalize_enabled(self, checked):
@@ -318,6 +332,7 @@ class ReportsPage(QWidget):
             and self.preview_opened
             and self.business_result is not None
         )
+        self.workflow_state_changed.emit()
 
     def finalize_report(self):
         if (
@@ -365,6 +380,7 @@ class ReportsPage(QWidget):
             f"Identidad corporativa: {artifact.brand_profile_id} · v{artifact.brand_version}"
         )
         self.status_label.setText("Informe final generado con aprobación explícita.")
+        self.workflow_state_changed.emit()
         self.report_finalized.emit(artifact)
         return artifact
 
