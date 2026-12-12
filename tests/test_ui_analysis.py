@@ -145,6 +145,33 @@ class AnalysisPageTests(unittest.TestCase):
         self.assertFalse(page.plan_preview.isHidden())
         self.assertTrue(page.approve_plan_button.isEnabled())
 
+    def test_global_continue_button_proposes_reviews_and_executes_ai_plan(self):
+        window = MainWindow(self.context)
+        self.addCleanup(window.close)
+        page = window.pages["analysis"]
+        page.ai_planner = FakeAIPlanner()
+        page.set_preparation(self.preparation)
+        page.plan_request_input.setPlainText("Total importe por estado de pago")
+        window.current_page = "analysis"
+        window.workflow_step = 3
+        window._update_workflow_controls()
+
+        self.assertTrue(window.continue_button.isEnabled())
+        self.assertEqual(window.continue_button.text(), "Proponer análisis")
+        window.continue_button.click()
+        self._wait_for_planner(page)
+
+        self.assertEqual(window.workflow_step, 4)
+        self.assertEqual(window.continue_button.text(), "Aprobar plan y ejecutar")
+        self.assertTrue(window.continue_button.isEnabled())
+        window.continue_button.click()
+
+        self.assertIsNotNone(window.current_workflow_result)
+        self.assertTrue(window.current_workflow_result.reportable)
+        self.assertEqual(window.workflow_step, 5)
+        self.assertEqual(window.continue_button.text(), "Continuar al informe")
+        self.assertTrue(window.continue_button.isEnabled())
+
     def test_desktop_passes_confirmed_preparation_from_data_to_analysis(self):
         window = MainWindow(self.context)
         self.addCleanup(window.close)
