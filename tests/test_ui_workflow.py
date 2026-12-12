@@ -33,12 +33,17 @@ class GuidedWorkflowTests(unittest.TestCase):
             ("start", "files", "review", "analysis", "plan", "results", "report"),
         )
         self.assertEqual(self.window.current_step, "start")
-        self.assertEqual(self.window.current_page, "data")
-        self.assertEqual(self.window.progress_label.text(), "Paso 1 de 7 · Cargar archivo")
+        self.assertEqual(self.window.current_page, "chat")
+        self.assertTrue(self.window._chat_mode)
+        self.assertTrue(self.window.progress_label.isHidden())
+        self.assertIs(
+            self.window.page_stack.currentWidget(),
+            self.window.pages["chat"],
+        )
         self.assertIsNone(self.window.current_project)
         self.assertIsNone(self.window.current_source_file)
         self.assertTrue(self.window.pages["data"].import_button.isEnabled())
-        self.assertFalse(self.window.continue_button.isEnabled())
+        self.assertTrue(self.window.workflow_footer.isHidden())
         self.assertFalse(hasattr(self.window, "navigation_buttons"))
 
     def test_first_file_creates_internal_project_and_enables_continue(self):
@@ -46,6 +51,7 @@ class GuidedWorkflowTests(unittest.TestCase):
         source.write_text("Estado,Importe\nPagada,100\n", encoding="utf-8")
 
         registered = self.window.pages["data"].import_source_file(source)
+        self.window.navigate("start")
 
         self.assertIsNotNone(self.window.current_project)
         self.assertEqual(self.window.current_project.name, "Análisis - Cartera")
@@ -74,6 +80,9 @@ class GuidedWorkflowTests(unittest.TestCase):
         resumed = MainWindow(self.context)
         self.addCleanup(resumed.close)
 
+        self.assertTrue(resumed._chat_mode)
+        self.assertIs(resumed.page_stack.currentWidget(), resumed.pages["chat"])
+        resumed.navigate("files")
         page = resumed.pages["review"]
         self.assertEqual(resumed.current_step, "files")
         self.assertIs(resumed.page_stack.currentWidget(), page)
@@ -94,6 +103,7 @@ class GuidedWorkflowTests(unittest.TestCase):
             encoding="utf-8",
         )
         self.window.pages["data"].import_source_file(source)
+        self.window.navigate("start")
         self.window.continue_button.click()
 
         preparation_page = self.window._ensure_preparation_page()
@@ -179,7 +189,8 @@ class GuidedWorkflowTests(unittest.TestCase):
 
     def test_more_menu_keeps_history_and_settings_available(self):
         actions = {action.text() for action in self.window.more_menu.actions()}
-        self.assertIn("Historial", actions)
+        self.assertIn("Conversaciones recientes", actions)
+        self.assertIn("Historial de análisis", actions)
         self.assertIn("Configuración", actions)
 
     def test_results_and_report_remain_blocked_without_reportable_audit(self):

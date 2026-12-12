@@ -97,12 +97,37 @@ class _AnalysisPlanTask(QThread):
             self.succeeded.emit(plan)
 
 
+class _AnalysisExecutionTask(QThread):
+    succeeded = Signal(object)
+    failed = Signal()
+
+    def __init__(self, workflow, preparation, request, parent=None):
+        super().__init__(parent)
+        self.workflow = workflow
+        self.preparation = preparation
+        self.request = request
+
+    def run(self):
+        try:
+            result = self.workflow.execute(self.preparation, self.request)
+        except Exception as exc:
+            logger.error(
+                "Analysis execution failed error_type=%s",
+                type(exc).__name__,
+            )
+            self.failed.emit()
+        else:
+            self.succeeded.emit(result)
+
+
 class AnalysisPage(QWidget):
     """Configura métricas y agrupación; nunca expone como verificado un resultado no auditado."""
 
     analysis_completed = Signal(object)
     analysis_attempted = Signal(object, object)
+    analysis_failed = Signal()
     plan_ready = Signal(object)
+    plan_failed = Signal(str)
     draft_changed = Signal()
 
     def __init__(self, analysis_workflow, parent=None, *, ai_planner=None):
@@ -116,6 +141,7 @@ class AnalysisPage(QWidget):
         self._plan_task: _AnalysisPlanTask | None = None
         self._plan_cancellation: CancellationToken | None = None
         self._plan_generation = 0
+        self._execution_task: _AnalysisExecutionTask | None = None
         self._mappings = {}
         self._columns = {}
 
@@ -383,6 +409,13 @@ class AnalysisPage(QWidget):
     def planning_in_progress(self) -> bool:
         return self._plan_task is not None and self._plan_task.isRunning()
 
+    @property
+    def analysis_in_progress(self) -> bool:
+        return (
+            self._execution_task is not None
+            and self._execution_task.isRunning()
+        )
+
     def manual_plan_ready(self) -> bool:
         if self.preparation is None or self.metric_table.rowCount() == 0:
             return False
@@ -546,6 +579,7 @@ class AnalysisPage(QWidget):
         self.plan_status_label.setText(
             f"No se pudo proponer el plan: {message}"
         )
+        self.plan_failed.emit(message)
 
     def _on_plan_finished(self, task):
         if self._plan_task is task:
@@ -670,6 +704,24 @@ class AnalysisPage(QWidget):
             "Plan aprobado. Ejecutando el motor determinista y la auditoría independiente."
         )
         return self.run_analysis(request=request)
+
+    def approve_ai_plan_async(self):
+        plan = self.ai_plan
+        if not isinstance(plan, AIAnalysisPlan) or not plan.is_executable:
+            self.plan_status_label.setText(
+                "El plan no puede ejecutarse hasta resolver aclaraciones y capacidades no disponibles."
+            )
+            return None
+        try:
+            request = plan.to_analysis_request()
+        except AnalysisPlanNotExecutableError as exc:
+            self.plan_status_label.setText(str(exc))
+            return None
+        self.approve_plan_button.setEnabled(False)
+        self.plan_status_label.setText(
+            "Plan aprobado. Ejecutando el motor determinista y la auditoría independiente."
+        )
+        return self.run_analysis_async(request=request)
 
     def add_metric(self):
         if self.preparation is None or self.preparation.dataset is None:
@@ -996,8 +1048,8 @@ class AnalysisPage(QWidget):
             filters=tuple(filters),
         )
 
-    def run_analysis(self, request=None):
-        """Ejecuta análisis + auditoría; resultados fallidos nunca quedan visibles como verificados."""
+    def _begin_analysis(self, request):
+        """Invalida resultados previos y prepara una ejecución tipada."""
         self.last_result = None
         self.analysis_completed.emit(None)
         self.result_table.clear()
@@ -1017,22 +1069,11 @@ class AnalysisPage(QWidget):
         self.audit_label.setText("Auditoría: pendiente de verificación")
         self.run_button.setEnabled(False)
         self.last_request = request
-        try:
-            result = self.analysis_workflow.execute(self.preparation, request)
-            self.analysis_attempted.emit(result, request)
-        except Exception as exc:
-            logger.error(
-                "Analysis execution failed error_type=%s",
-                type(exc).__name__,
-            )
-            self.status_label.setText(
-                "No se pudo completar el análisis. Revisa los datos e inténtalo nuevamente."
-            )
-            self.run_button.setEnabled(True)
-            return None
-        finally:
-            self.run_button.setEnabled(True)
+        return request
 
+    def _complete_analysis(self, result, request):
+        self.analysis_attempted.emit(result, request)
+        self.run_button.setEnabled(True)
         self.last_result = result
         if result.status in {WorkflowStatus.ANALYSIS_FAILED, WorkflowStatus.PREPARATION_REQUIRED}:
             self.status_label.setText(result.error or "El análisis no pudo ejecutarse.")
@@ -1065,6 +1106,62 @@ class AnalysisPage(QWidget):
         self.warnings_label.setText("\n".join(result.warnings))
         self.analysis_completed.emit(result)
         return result
+
+    def run_analysis(self, request=None):
+        """Ejecuta análisis + auditoría; resultados fallidos nunca quedan visibles como verificados."""
+        self.last_result = None
+        request = self._begin_analysis(request)
+        if request is None:
+            return None
+
+        try:
+            result = self.analysis_workflow.execute(self.preparation, request)
+        except Exception as exc:
+            logger.error(
+                "Analysis execution failed error_type=%s",
+                type(exc).__name__,
+            )
+            self.status_label.setText(
+                "No se pudo completar el análisis. Revisa los datos e inténtalo nuevamente."
+            )
+            self.run_button.setEnabled(True)
+            self.analysis_failed.emit()
+            return None
+        return self._complete_analysis(result, request)
+
+    def run_analysis_async(self, request=None):
+        """Ejecuta el workflow fuera del hilo visual y conserva la misma auditoría."""
+        if self.analysis_in_progress:
+            self.status_label.setText("Ya hay un análisis en curso.")
+            return None
+        request = self._begin_analysis(request)
+        if request is None:
+            return None
+        task = _AnalysisExecutionTask(
+            self.analysis_workflow,
+            self.preparation,
+            request,
+            self,
+        )
+        self._execution_task = task
+        task.succeeded.connect(
+            lambda result: self._complete_analysis(result, request)
+        )
+        task.failed.connect(self._on_analysis_execution_failed)
+        task.finished.connect(lambda: self._clear_execution_task(task))
+        task.start()
+        return task
+
+    def _on_analysis_execution_failed(self):
+        self.status_label.setText(
+            "No se pudo completar el análisis. Revisa los datos e inténtalo nuevamente."
+        )
+        self.run_button.setEnabled(True)
+        self.analysis_failed.emit()
+
+    def _clear_execution_task(self, task):
+        if self._execution_task is task:
+            self._execution_task = None
 
     def _render_result(self, workflow_result, request):
         analysis = workflow_result.analysis_result

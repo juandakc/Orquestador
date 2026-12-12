@@ -104,6 +104,35 @@ _MIGRATIONS = (
             )""",
         ),
     ),
+    (
+        6,
+        (
+            """CREATE TABLE conversations (
+                id TEXT PRIMARY KEY,
+                project_id TEXT REFERENCES projects(id) ON DELETE RESTRICT,
+                title TEXT NOT NULL CHECK(length(trim(title)) BETWEEN 1 AND 120),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX idx_conversations_updated ON conversations(updated_at DESC, id DESC)",
+            """CREATE TABLE conversation_messages (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL
+                    REFERENCES conversations(id) ON DELETE RESTRICT,
+                position INTEGER NOT NULL CHECK(position >= 1),
+                role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+                content TEXT NOT NULL CHECK(length(trim(content)) BETWEEN 1 AND 16384),
+                status TEXT NOT NULL CHECK(status IN ('complete', 'processing', 'failed')),
+                source_file_id TEXT REFERENCES source_files(id) ON DELETE RESTRICT,
+                analysis_run_id TEXT REFERENCES analysis_runs(id) ON DELETE RESTRICT,
+                report_artifact_id TEXT REFERENCES report_artifacts(id) ON DELETE RESTRICT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(conversation_id, position)
+            )""",
+            "CREATE INDEX idx_conversation_messages_order ON conversation_messages(conversation_id, position)",
+        ),
+    ),
 )
 
 

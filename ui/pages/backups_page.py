@@ -137,6 +137,7 @@ class BackupsPage(QWidget):
     """Lista, verifica, crea y restaura respaldos sin bloquear la interfaz."""
 
     restoration_completed = Signal(object)
+    configuration_saved = Signal(object)
 
     def __init__(
         self,
@@ -443,6 +444,7 @@ class BackupsPage(QWidget):
         self.detect_models_button.setEnabled(self._can_discover_models())
         self.security_summary_label.setText(self._security_summary(updated))
         self.config_status_label.setText("Configuración guardada.")
+        self.configuration_saved.emit(updated)
 
     def refresh(self):
         self.status_label.setText("Consultando respaldos e integridad...")

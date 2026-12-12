@@ -61,6 +61,7 @@ class DesktopShellTests(unittest.TestCase):
 
     def test_main_window_exposes_approved_workspace_sections(self):
         expected = {
+            "chat",
             "projects",
             "data",
             "analysis",
@@ -78,12 +79,16 @@ class DesktopShellTests(unittest.TestCase):
         self.window.resize(1100, 760)
         QApplication.processEvents()
 
-        self.assertFalse(self.window.project_summary.isHidden())
+        self.assertTrue(self.window.project_summary.isHidden())
         self.assertIs(
             self.window.workspace_scroll.widget(),
             self.window.page_stack,
         )
-        self.assertFalse(self.window.progress_label.isHidden())
+        self.assertTrue(self.window.progress_label.isHidden())
+        self.assertIs(
+            self.window.page_stack.currentWidget(),
+            self.window.pages["chat"],
+        )
 
         self.window.resize(900, 680)
         QApplication.processEvents()
@@ -114,7 +119,7 @@ class DesktopShellTests(unittest.TestCase):
 
         self.window.resize(900, 680)
         QApplication.processEvents()
-        self.assertFalse(self.window.project_summary.isHidden())
+        self.assertTrue(self.window.project_summary.isHidden())
         self.assertEqual(self.window.project_summary.toolTip(), project_name)
 
     def test_stage_change_updates_the_progress_without_exposing_other_stages(self):
@@ -136,11 +141,14 @@ class DesktopShellTests(unittest.TestCase):
     def test_history_and_settings_are_available_under_more(self):
         labels = {action.text() for action in self.window.more_menu.actions()}
 
-        self.assertEqual(labels, {"Historial", "Configuración"})
+        self.assertEqual(
+            labels,
+            {"Conversaciones recientes", "Historial de análisis", "Configuración"},
+        )
 
     def test_workspace_pages_share_central_margins_and_spacing(self):
         for key, page in self.window.pages.items():
-            if key == "review":
+            if key in {"chat", "review"}:
                 continue
             with self.subTest(page=key):
                 margins = page.layout().contentsMargins()

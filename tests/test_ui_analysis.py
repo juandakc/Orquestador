@@ -327,11 +327,14 @@ class AnalysisPageTests(unittest.TestCase):
         self.addCleanup(page.close)
         page.set_preparation(self.preparation)
         page.plan_request_input.setPlainText("Total importe por estado de pago")
+        plan_failures = []
+        page.plan_failed.connect(plan_failures.append)
         page.generate_plan_button.click()
         self._wait_for_planner(page)
 
         self.assertTrue(page.run_button.isEnabled())
         self.assertIn("Ollama no disponible", page.plan_status_label.text())
+        self.assertEqual(plan_failures, ["Ollama no disponible."])
 
         result = page.run_analysis()
 

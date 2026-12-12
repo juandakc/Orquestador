@@ -18,6 +18,7 @@ from core.ingestion.preparation import DatasetPreparationService, PreparationRes
 from core.ingestion.semantic_mapping import ColumnMapping, ColumnRelationship
 
 from .backups import BackupService
+from .conversations import ConversationService
 from .database import SQLiteDatabase
 from .paths import AppPaths
 from .projects import ProjectService
@@ -37,6 +38,7 @@ class ApplicationContext:
     source_files: SourceFileService
     workflow_drafts: WorkflowDraftStore
     work_history: WorkHistoryService
+    conversations: ConversationService
     backup_service: BackupService
     ai_gateway: AIGateway
     ollama_provider: OllamaProvider
@@ -61,6 +63,7 @@ class ApplicationContext:
         source_files = SourceFileService(app_paths, database=database)
         workflow_drafts = WorkflowDraftStore(database)
         work_history = WorkHistoryService(app_paths, source_files, database=database)
+        conversations = ConversationService(database)
         dataset_preparation = DatasetPreparationService()
         analytics_engine = AnalysisEngine()
         audit_engine = AuditEngine()
@@ -92,6 +95,7 @@ class ApplicationContext:
             source_files=source_files,
             workflow_drafts=workflow_drafts,
             work_history=work_history,
+            conversations=conversations,
             backup_service=backup_service,
             ai_gateway=ai_gateway,
             ollama_provider=ollama_provider,

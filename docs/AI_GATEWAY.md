@@ -38,6 +38,23 @@ including the provider, purpose, exact message data, model, and a data digest.
 Approvals are not stored or reused. No external provider is registered by the
 application composition yet.
 
+## Conversational desktop flow
+
+The primary `MainWindow` view is a PySide6 conversation. A file attachment is
+stored through the existing project/source-file services; conversation messages
+and their source, analysis-run, and report references are persisted locally.
+`AIDataInterpreter` prepares the file and `AIAnalysisPlanner` proposes a plan
+through the Gateway. The user must approve an executable plan before the
+deterministic analysis and independent audit run. A final report is offered
+only for an audited result whose execution was saved to history, and its preview
+must be opened before final approval.
+
+This is a workflow-guided analysis chat, not a general-purpose assistant. The
+application does not stream model responses; its user-facing summaries are
+assembled from validated plans and computed results. Missing providers,
+unsupported capabilities, unresolved data questions, and failed audits stop
+the relevant operation rather than being represented as completed work.
+
 ## Validation and privacy
 
 Structured requests require a caller-supplied typed parser. The Gateway accepts

@@ -548,6 +548,26 @@ class PreparationDialog(QDialog):
             mappings,
         ).valid
 
+    @property
+    def interpretation_pending(self):
+        return self._interpretation_pending
+
+    def pending_confirmations(self):
+        pending = []
+        result = self.preparation_result
+        if result is None or result.dataset is None:
+            return ()
+        if not self.header_confirmation.isHidden() and not self._header_confirmed:
+            pending.append("Confirmar la fila de encabezados")
+        for controls in self._ambiguous_controls.values():
+            if not controls["widget"].isHidden():
+                row = controls["row"]
+                column = result.dataset.columns[row]
+                pending.append(
+                    f"{column.display_label}: {self._mapping_suggestions[row].reason}"
+                )
+        return tuple(pending)
+
     def _collect_mappings(self, *, approve_suggestions=False):
         mappings = []
         if self.preparation_result is None or self.preparation_result.dataset is None:
