@@ -185,20 +185,20 @@ class PreparationDialog(QDialog):
             0 if len(self.preparation_result.sheets) == 1 else -1
         )
         self.sheet_combo.blockSignals(False)
-        self.header_row_spin.setValue(1)
-        if len(self.preparation_result.sheets) == 1:
-            self._on_sheet_changed(0)
         self.header_row_spin.setMaximum(
             max((sheet.row_count for sheet in self.preparation_result.sheets), default=1)
         )
+        self.header_row_spin.setValue(1)
         self.build_button.setEnabled(False)
         self.validate_button.setEnabled(False)
         self.mapping_table.setRowCount(0)
         self.profile_label.setText("Selecciona una hoja y una fila de encabezado.")
         self.quality_list.clear()
+        if len(self.preparation_result.sheets) == 1:
+            self._on_sheet_changed(0)
         self.status_label.setText(
             f"Archivo inspeccionado: {self.preparation_result.source_name}. "
-            "La hoja y el encabezado requieren confirmación."
+            "Revisa la hoja y la fila sugeridas antes de generar la vista previa."
         )
         return self.preparation_result
 
