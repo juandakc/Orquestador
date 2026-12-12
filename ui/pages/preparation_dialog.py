@@ -101,12 +101,16 @@ class PreparationDialog(QDialog):
         self.profile_label = QLabel("Aún no hay una vista previa.")
         self.profile_label.setWordWrap(True)
         self.quality_list = QListWidget()
-        self.mapping_table = QTableWidget(0, 6)
+        self.mapping_table = QTableWidget(0, 5)
         configure_data_table(self.mapping_table)
         self.mapping_table.setHorizontalHeaderLabels(
-            ("Columna", "Nombre en el análisis", "Tipo de dato", "Uso", "Moneda", "Confirmar")
+            ("Columna", "Nombre en el análisis", "Tipo de dato", "Uso", "Moneda")
         )
         self.mapping_table.horizontalHeader().setStretchLastSection(True)
+        self.confirm_all_checkbox = QCheckBox(
+            "Confirmo que las columnas están correctamente identificadas"
+        )
+        self.confirm_all_checkbox.setEnabled(False)
         self.validate_button = QPushButton("Confirmar y continuar")
         self.validate_button.setObjectName("primaryButton")
         self.validate_button.setEnabled(False)
@@ -129,6 +133,7 @@ class PreparationDialog(QDialog):
         layout.addWidget(self.quality_list, 1)
         layout.addWidget(QLabel("Confirmar columnas"))
         layout.addWidget(self.mapping_table, 2)
+        layout.addWidget(self.confirm_all_checkbox)
 
         self.scroll_area.setWidget(content)
         outer_layout.addWidget(self.scroll_area, 1)
@@ -155,6 +160,8 @@ class PreparationDialog(QDialog):
         """Lee la fuente administrada y muestra hojas/candidatos sin elegirlos."""
         self._preview_matches_selection = False
         self.validate_button.setEnabled(False)
+        self.confirm_all_checkbox.setChecked(False)
+        self.confirm_all_checkbox.setEnabled(False)
         try:
             path = self.source_file_service.path_for(self.source_file)
             self.preparation_result = self.preparation_service.prepare(
@@ -205,12 +212,16 @@ class PreparationDialog(QDialog):
     def _on_header_changed(self, value):
         self._preview_matches_selection = False
         self.validate_button.setEnabled(False)
+        self.confirm_all_checkbox.setChecked(False)
+        self.confirm_all_checkbox.setEnabled(False)
         self.mapping_table.setRowCount(0)
         self.profile_label.setText("Genera de nuevo la vista previa para revisar estas columnas.")
 
     def _on_sheet_changed(self, index):
         self._preview_matches_selection = False
         self.validate_button.setEnabled(False)
+        self.confirm_all_checkbox.setChecked(False)
+        self.confirm_all_checkbox.setEnabled(False)
         self.mapping_table.setRowCount(0)
         self.profile_label.setText("Genera la vista previa de la hoja seleccionada.")
         sheet_name = self.sheet_combo.itemData(index) if index >= 0 else None
@@ -284,6 +295,8 @@ class PreparationDialog(QDialog):
         self._show_quality_findings()
         self._build_mapping_table()
         self._preview_matches_selection = True
+        self.confirm_all_checkbox.setChecked(False)
+        self.confirm_all_checkbox.setEnabled(True)
         self.validate_button.setEnabled(True)
         self.status_label.setText(
             "Vista previa lista. Revisa las columnas y confirma cómo deben interpretarse."
@@ -356,7 +369,6 @@ class PreparationDialog(QDialog):
             role_combo.setCurrentIndex(role_combo.findData(suggested_role))
             self.mapping_table.setCellWidget(row, 3, role_combo)
             self.mapping_table.setCellWidget(row, 4, QLineEdit())
-            self.mapping_table.setCellWidget(row, 5, QCheckBox("Confirmo"))
         self.mapping_table.resizeColumnsToContents()
 
     def validate_mappings(self):
@@ -368,6 +380,9 @@ class PreparationDialog(QDialog):
         ):
             self.status_label.setText("Genera de nuevo la vista previa después de cambiar la hoja o el encabezado.")
             return None
+        if not self.confirm_all_checkbox.isChecked():
+            self.status_label.setText("Confirma las asignaciones de las columnas antes de continuar.")
+            return None
 
         mappings = []
         for row, column in enumerate(self.preparation_result.dataset.columns):
@@ -375,7 +390,6 @@ class PreparationDialog(QDialog):
             type_combo = self.mapping_table.cellWidget(row, 2)
             role_combo = self.mapping_table.cellWidget(row, 3)
             currency_input = self.mapping_table.cellWidget(row, 4)
-            confirmation = self.mapping_table.cellWidget(row, 5)
             role = role_combo.currentData()
             semantic_type = type_combo.currentData()
             semantic_name = None if role == "ignore" else name_input.text().strip()
@@ -390,7 +404,7 @@ class PreparationDialog(QDialog):
                     semantic_name=semantic_name,
                     semantic_type=semantic_type,
                     role=role,
-                    confirmed_by_user=confirmation.isChecked(),
+                    confirmed_by_user=self.confirm_all_checkbox.isChecked(),
                     currency=currency,
                 )
             )
