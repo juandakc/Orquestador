@@ -65,7 +65,18 @@ class MainWindow(QMainWindow):
         self.current_preparation = None
         self.current_workflow_result = None
         self.workflow_step = 0
-        self.workflow_stages = ("data", "data", "analysis", "reports")
+        self.workflow_stage_labels = (
+            "Cargar archivo",
+            "Revisar estructura",
+            "Preparar datos",
+            "Definir análisis",
+            "Revisar plan",
+            "Resultados y auditoría",
+            "Informe",
+        )
+        self.workflow_stage_pages = (
+            "data", "data", "data", "analysis", "analysis", "analysis", "reports"
+        )
         self.current_page = "data"
         self.setWindowTitle("Orquestador | Análisis empresarial")
         self.resize(1480, 900)
@@ -226,10 +237,10 @@ class MainWindow(QMainWindow):
         footer_layout = QVBoxLayout(self.workflow_footer)
         footer_layout.setContentsMargins(28, 10, 28, 18)
         footer_layout.setSpacing(8)
-        self.workflow_progress_label = QLabel("Paso 1 de 4 · Comenzar")
+        self.workflow_progress_label = QLabel("Paso 1 de 7 · Cargar archivo")
         self.workflow_progress_label.setObjectName("muted")
         self.workflow_progress = QProgressBar()
-        self.workflow_progress.setRange(0, 4)
+        self.workflow_progress.setRange(0, 7)
         self.workflow_progress.setValue(1)
         self.workflow_progress.setTextVisible(False)
         self.workflow_progress.setFixedHeight(5)
@@ -293,7 +304,14 @@ class MainWindow(QMainWindow):
         self.pages["data"].source_file_selected.connect(self._on_source_file_selected)
         self.pages["data"].preparation_opened.connect(self._on_preparation_opened)
         self.pages["data"].preparation_closed.connect(self._on_preparation_closed)
+        self.pages["data"].preparation_stage_changed.connect(
+            self._on_preparation_stage_changed
+        )
+        self.pages["data"].preparation_state_changed.connect(
+            self._update_workflow_controls
+        )
         self.pages["data"].preparation_completed.connect(self._on_preparation_completed)
+        self.pages["analysis"].plan_ready.connect(self._on_plan_ready)
         self.pages["analysis"].analysis_completed.connect(self._on_analysis_completed)
         self.pages["analysis"].analysis_attempted.connect(self._on_analysis_attempted)
         self.pages["reports"].report_finalized.connect(self._on_report_finalized)
@@ -306,11 +324,25 @@ class MainWindow(QMainWindow):
             raise KeyError(f"Página desconocida: {page_key}")
         self.current_page = page_key
         self.page_stack.setCurrentWidget(self.pages[page_key])
-        if page_key in self.workflow_stages:
-            self.workflow_step = self.workflow_stages.index(page_key)
+        if page_key in {"data", "analysis", "reports"}:
+            if page_key == "data":
+                review = self.pages["data"].preparation_dialog
+                self.workflow_step = (
+                    review.review_stage
+                    if review is not None and not review.isHidden()
+                    else 0
+                )
+            elif page_key == "analysis":
+                if self.current_workflow_result is not None:
+                    self.workflow_step = 5
+                elif self.pages["analysis"].ai_plan is not None:
+                    self.workflow_step = 4
+                else:
+                    self.workflow_step = 3
+            else:
+                self.workflow_step = 6
             self.workflow_footer.show()
-            titles = ("Cargar información", "Revisar información", "Definir análisis", "Resultados e informe")
-            self.page_title.setText(titles[self.workflow_step])
+            self.page_title.setText(self.workflow_stage_labels[self.workflow_step])
         else:
             self.workflow_footer.hide()
             self.page_title.setText(PAGE_TITLES[page_key])
@@ -356,16 +388,30 @@ class MainWindow(QMainWindow):
     def _on_preparation_completed(self, preparation):
         self.current_preparation = preparation
         self.pages["analysis"].set_preparation(preparation)
-        self._update_workflow_controls()
         self.pages["reports"].set_workflow_result(None)
-        self.context_status.setText("Estado: dataset preparado y mappings confirmados")
+        self.context_status.setText("Estado: datos preparados y asignaciones confirmadas")
         self.context_audit.setText("Auditoría: pendiente de ejecutar")
         if self.current_page == "data":
             self.navigate("analysis")
 
+    def _on_preparation_stage_changed(self, stage):
+        if self.current_page == "data":
+            self.workflow_step = stage
+            self.page_title.setText(self.workflow_stage_labels[stage])
+            self._update_workflow_controls()
+
+    def _on_plan_ready(self, plan):
+        if self.current_page == "analysis":
+            self.workflow_step = 4
+            self.page_title.setText(self.workflow_stage_labels[4])
+            self._update_workflow_controls()
+
     def _on_analysis_completed(self, workflow_result):
         self.current_workflow_result = workflow_result
         self.pages["reports"].set_workflow_result(workflow_result)
+        if self.current_page == "analysis" and workflow_result is not None:
+            self.workflow_step = 5
+            self.page_title.setText(self.workflow_stage_labels[5])
         self._update_workflow_controls()
         if workflow_result is None:
             self.current_analysis_run_id = None
@@ -447,80 +493,138 @@ class MainWindow(QMainWindow):
 
 
     def _update_workflow_controls(self):
-        if not hasattr(self, "workflow_footer") or self.current_page not in self.workflow_stages:
+        if not hasattr(self, "workflow_footer"):
             return
-        labels = ("Cargar información", "Revisar información", "Definir análisis", "Resultados e informe")
+        if self.current_page not in {"data", "analysis", "reports"}:
+            return
+
         self.workflow_progress_label.setText(
-            f"Paso {self.workflow_step + 1} de 4 · {labels[self.workflow_step]}"
+            f"Paso {self.workflow_step + 1} de 7 · "
+            f"{self.workflow_stage_labels[self.workflow_step]}"
         )
         self.workflow_progress.setValue(self.workflow_step + 1)
-        self.back_button.setEnabled(self.workflow_step > 0)
-        if self.current_page == "data":
-            review_open = (
-                self.pages["data"].preparation_dialog is not None
-                and not self.pages["data"].preparation_dialog.isHidden()
+        self.back_button.setEnabled(0 < self.workflow_step < 6)
+        self.continue_button.show()
+
+        if self.workflow_step == 0:
+            ready = self.current_source_file is not None
+            label = "Continuar"
+        elif self.workflow_step == 1:
+            review = self.pages["data"].preparation_dialog
+            ready = review is not None and review.can_build_dataset
+            label = "Generar vista previa"
+        elif self.workflow_step == 2:
+            review = self.pages["data"].preparation_dialog
+            ready = review is not None and review.can_validate_mappings
+            label = "Confirmar columnas y continuar"
+        elif self.workflow_step == 3:
+            analysis = self.pages["analysis"]
+            ready = (
+                bool(analysis.plan_request_input.toPlainText().strip())
+                and analysis.generate_plan_button.isEnabled()
+                and not analysis.planning_in_progress
             )
-            ready = self.current_source_file is not None and not review_open
-            self.continue_button.setVisible(not review_open)
-            self.continue_button.setText("Continuar")
-        elif self.current_page == "analysis":
-            self.continue_button.show()
+            label = "Proponer análisis"
+        elif self.workflow_step == 4:
+            analysis = self.pages["analysis"]
+            ready = bool(
+                analysis.ai_plan is not None
+                and analysis.ai_plan.is_executable
+                and analysis.approve_plan_button.isEnabled()
+            )
+            label = "Aprobar plan y ejecutar"
+        elif self.workflow_step == 5:
             ready = bool(
                 self.current_workflow_result is not None
                 and getattr(self.current_workflow_result, "reportable", False)
             )
-            self.continue_button.setText("Continuar")
+            label = "Continuar al informe"
         else:
-            self.continue_button.show()
             ready = self.pages["reports"].artifact is not None
-            self.continue_button.setText("Finalizar")
+            label = "Finalizar"
+
+        self.continue_button.setText(label)
         self.continue_button.setEnabled(ready)
 
     def _go_back(self):
-        if self.current_page == "data" and self.workflow_step == 1:
+        if self.workflow_step == 1:
             self.pages["data"]._show_upload_view()
             return
-        if self.current_page == "analysis":
-            self.navigate("data")
-            if self.current_preparation is not None:
-                self.pages["data"]._open_preparation()
+        if self.workflow_step == 2:
+            review = self.pages["data"].preparation_dialog
+            if review is not None:
+                review.return_to_structure_review()
             return
-        if self.current_page == "reports":
+        if self.workflow_step in {3, 4, 5}:
+            if self.workflow_step == 3:
+                self.navigate("data")
+                self.pages["data"]._open_preparation()
+                return
+            self.workflow_step = 3 if self.workflow_step == 4 else (
+                4 if self.pages["analysis"].ai_plan is not None else 3
+            )
+            self.page_title.setText(self.workflow_stage_labels[self.workflow_step])
+            self._update_workflow_controls()
+            return
+        if self.workflow_step == 6:
             self.navigate("analysis")
 
-
     def _return_to_workflow(self):
-        step = self.workflow_step
-        self.navigate(self.workflow_stages[step])
-        if step == 1:
-            self.pages["data"]._open_preparation()
+        if self.workflow_step in {0, 1, 2}:
+            self.navigate("data")
+            if self.workflow_step in {1, 2}:
+                self.pages["data"]._open_preparation()
+        elif self.workflow_step in {3, 4, 5}:
+            self.navigate("analysis")
+            self.workflow_step = 5 if self.current_workflow_result is not None else (
+                4 if self.pages["analysis"].ai_plan is not None else 3
+            )
+            self.page_title.setText(self.workflow_stage_labels[self.workflow_step])
+            self._update_workflow_controls()
+        else:
+            self.navigate("reports")
 
     def _on_preparation_opened(self):
         if self.current_page == "data":
-            self.workflow_step = 1
-            self.page_title.setText("Revisar información")
+            review = self.pages["data"].preparation_dialog
+            self.workflow_step = review.review_stage if review is not None else 1
+            self.page_title.setText(self.workflow_stage_labels[self.workflow_step])
             self._update_workflow_controls()
 
     def _on_preparation_closed(self):
         if self.current_page == "data":
             self.workflow_step = 0
-            self.page_title.setText("Cargar información")
+            self.page_title.setText(self.workflow_stage_labels[0])
             self._update_workflow_controls()
 
     def _continue_workflow(self):
-        if self.current_page == "data":
-            if self.current_preparation is not None:
-                self.navigate("analysis")
-            elif self.current_source_file is not None:
+        if self.workflow_step == 0:
+            if self.current_source_file is not None:
                 self.pages["data"]._open_preparation()
-                self._update_workflow_controls()
-        elif self.current_page == "analysis":
+        elif self.workflow_step == 1:
+            review = self.pages["data"].preparation_dialog
+            if review is not None:
+                review.build_dataset()
+        elif self.workflow_step == 2:
+            review = self.pages["data"].preparation_dialog
+            if review is not None:
+                review.validate_mappings()
+        elif self.workflow_step == 3:
+            analysis = self.pages["analysis"]
+            if analysis.ai_planner is not None:
+                analysis.propose_ai_plan()
+            else:
+                analysis.run_analysis()
+        elif self.workflow_step == 4:
+            self.pages["analysis"].approve_ai_plan()
+        elif self.workflow_step == 5:
             if self.current_workflow_result is not None and self.current_workflow_result.reportable:
                 self.navigate("reports")
-        elif self.current_page == "reports" and self.pages["reports"].artifact is not None:
+        elif self.workflow_step == 6 and self.pages["reports"].artifact is not None:
             QMessageBox.information(
-                self, "Trabajo finalizado",
-                "El análisis y el informe quedaron guardados. Puedes iniciar otro trabajo cuando lo necesites."
+                self,
+                "Trabajo finalizado",
+                "El análisis y el informe quedaron guardados. Puedes iniciar otro trabajo cuando lo necesites.",
             )
             self.current_project = None
             self.current_source_file = None
