@@ -542,7 +542,7 @@ class MainWindow(QMainWindow):
             analysis = self.pages["analysis"]
             if analysis.ai_planner is None:
                 ready = False
-                label = "Define el análisis"
+                label = "IA no disponible"
             else:
                 ready = (
                     bool(analysis.plan_request_input.toPlainText().strip())
