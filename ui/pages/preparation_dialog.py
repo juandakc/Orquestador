@@ -363,6 +363,7 @@ class PreparationDialog(QDialog):
         self.status_label.setText(
             "Vista previa lista. Revisa las columnas y confirma cómo deben interpretarse."
         )
+        self.state_changed.emit()
         return self.preparation_result
 
     def _show_quality_findings(self):
