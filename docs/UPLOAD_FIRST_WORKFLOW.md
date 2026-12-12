@@ -7,7 +7,7 @@ El usuario abre Orquestador para analizar información, no para administrar proy
 ## Recorrido principal actual
 
 1. **Cargar información:** seleccionar un archivo CSV, XLSX o XLSM desde el explorador o arrastrarlo a la zona de carga.
-2. **Revisar información:** al continuar, la revisión se despliega dentro de la misma ventana principal (no abre una ventana modal). Se inspecciona el archivo, se presentan las hojas y candidatos de encabezado y se solicita confirmar las decisiones semánticas que no pueden inferirse con seguridad. Cuando existe una sola hoja, se preselecciona; también se propone la fila de encabezado mejor puntuada, sin construir la vista previa ni confirmar decisiones automáticamente.
+2. **Revisar información:** al continuar, la revisión se despliega dentro de la misma ventana principal (no abre una ventana modal). Se inspecciona el archivo, se presentan las hojas y candidatos de encabezado y se solicita confirmar las decisiones semánticas que no pueden inferirse con seguridad mediante una sola confirmación explícita de las asignaciones revisadas. Cuando existe una sola hoja, se preselecciona; también se propone la fila de encabezado mejor puntuada, sin construir la vista previa ni confirmar decisiones automáticamente.
 3. **Definir análisis:** una vez validada la preparación, se abre el espacio de solicitud de análisis.
 4. **Resultados e informe:** se muestran resultados auditados y se permite generar y aprobar el entregable.
 
