@@ -70,6 +70,37 @@ class DatasetPreparationServiceTests(unittest.TestCase):
         self.assertIsNone(result.mapping_validation)
         self.assertFalse(result.ready_for_semantic_analysis)
 
+    def test_row_container_is_detected_automatically_without_dropping_internal_blanks(self):
+        source = Path(self.temp_dir.name) / "con_filas_vacias.csv"
+        source.write_text(
+            "Cliente,Importe\n"
+            "Ana,100\n"
+            "\n"
+            "Luis,200\n"
+            "\n"
+            "\n",
+            encoding="utf-8",
+        )
+        original_bytes = source.read_bytes()
+
+        result = self.service.prepare(
+            source,
+            selected_sheet_name="con_filas_vacias",
+            header_row_number=1,
+        )
+
+        self.assertEqual(result.dataset.row_count, 3)
+        self.assertEqual(
+            tuple(row.source_row_number for row in result.dataset.rows),
+            (2, 3, 4),
+        )
+        self.assertEqual(result.dataset.blank_row_count, 1)
+        self.assertTrue(
+            any("rango de datos se detectó automáticamente" in warning
+                for warning in result.dataset.warnings)
+        )
+        self.assertEqual(source.read_bytes(), original_bytes)
+
     def test_confirmed_mapping_marks_dataset_ready_for_semantic_analysis(self):
         mappings = (
             ColumnMapping("column_0001", "payment_date", "date", "dimension", True),

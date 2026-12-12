@@ -15,6 +15,8 @@ from core.business_intelligence.models import (
     InsightKind,
 )
 from core.branding.service import BrandProfile, BrandStyle, BrandingService
+from core.ingestion.dataset import Dataset, DatasetColumn, DatasetRow
+from core.ingestion.semantic_mapping import ColumnMapping
 from core.reporting.generator import (
     ReportApprovalRequiredError,
     ReportFormat,
@@ -141,7 +143,7 @@ class ReportGenerationTests(unittest.TestCase):
                 self.assertEqual(preview.source_sha256, self.business_result.source_sha256)
                 self.assertEqual(preview.format, report_format)
 
-    def test_excel_preview_preserves_template_and_adds_report_sheet(self):
+    def test_excel_preview_preserves_template_and_adds_report_sheets(self):
         preview = self.generator.preview(
             self.business_result,
             ReportFormat.XLSX,
@@ -150,11 +152,117 @@ class ReportGenerationTests(unittest.TestCase):
         workbook = load_workbook(preview.path)
 
         self.assertIn("PLANTILLA", workbook.sheetnames)
-        self.assertIn("INFORME", workbook.sheetnames)
-        sheet = workbook["INFORME"]
+        self.assertIn("Resumen", workbook.sheetnames)
+        self.assertIn("Vendedores", workbook.sheetnames)
+        self.assertIn("Clientes", workbook.sheetnames)
+        self.assertIn("Cartera", workbook.sheetnames)
+        self.assertIn("Datos", workbook.sheetnames)
+        self.assertIn("Limitaciones", workbook.sheetnames)
+        self.assertEqual(workbook.active.title, "Resumen")
+        sheet = workbook["Resumen"]
         self.assertIn("BORRADOR", sheet["A4"].value)
         self.assertEqual(len(sheet._images), 1)
         self.assertEqual(sheet["D14"].number_format, '"COP" #,##0.00')
+
+    def test_xlsx_includes_audited_breakdown_and_original_source_rows(self):
+        dataset = Dataset(
+            source_name="ventas.csv",
+            source_format="csv",
+            source_sha256="a" * 64,
+            sheet_name="ventas",
+            header_row_number=1,
+            columns=(
+                DatasetColumn("column_0001", 0, "Vendedor", "Vendedor", True, False),
+                DatasetColumn("column_0002", 1, "Cliente", "Cliente", True, False),
+                DatasetColumn("column_0003", 2, "Total", "Total", True, False),
+            ),
+            rows=(
+                DatasetRow(2, ("Ana", "Cliente 1", Decimal("1250.50")), 3, False),
+                DatasetRow(3, ("Ana", "=1+1", Decimal("200.00")), 3, False),
+            ),
+            warnings=(),
+        )
+        mappings = (
+            ColumnMapping("column_0001", "salesperson", "text", "dimension", True),
+            ColumnMapping("column_0002", "client", "text", "dimension", True),
+            ColumnMapping(
+                "column_0003",
+                "total",
+                "currency",
+                "measure",
+                True,
+                currency="COP",
+            ),
+        )
+        seller_fact = replace(
+            self.business_result.insights[0],
+            dimensions=(("column_0001", "Ana"),),
+            source_row_numbers=(2, 3),
+        )
+        result = replace(
+            self.business_result,
+            insights=(seller_fact, self.business_result.insights[1]),
+        )
+        preview = self.generator.preview(
+            result,
+            ReportFormat.XLSX,
+            title="Informe de ventas",
+            dataset=dataset,
+            column_mappings=mappings,
+        )
+        workbook = load_workbook(preview.path, data_only=True)
+
+        self.assertEqual(workbook["Vendedores"]["A4"].value, "salesperson")
+        self.assertEqual(workbook["Vendedores"]["A5"].value, "Ana")
+        self.assertEqual(
+            Decimal(str(workbook["Vendedores"]["B5"].value)),
+            Decimal("1250.50"),
+        )
+        self.assertIn("no calculó esta dimensión", workbook["Clientes"]["A4"].value)
+        self.assertEqual(workbook["Datos"]["B5"].value, "Ana")
+        self.assertEqual(workbook["Datos"]["C5"].value, "Cliente 1")
+        self.assertEqual(workbook["Datos"]["E5"].value, "Incluida")
+        self.assertEqual(workbook["Datos"]["C6"].value, "=1+1")
+        self.assertEqual(workbook["Datos"]["C6"].data_type, "s")
+        self.assertIn(
+            "no recalcula automáticamente",
+            workbook["Limitaciones"]["B2"].value.casefold(),
+        )
+
+    def test_finalization_rejects_changed_prepared_source_context(self):
+        dataset = Dataset(
+            source_name="ventas.csv",
+            source_format="csv",
+            source_sha256="a" * 64,
+            sheet_name="ventas",
+            header_row_number=1,
+            columns=(DatasetColumn("column_0001", 0, "Vendedor", "Vendedor", True, False),),
+            rows=(DatasetRow(2, ("Ana",), 1, False),),
+            warnings=(),
+        )
+        mappings = (
+            ColumnMapping("column_0001", "salesperson", "text", "dimension", True),
+        )
+        preview = self.generator.preview(
+            self.business_result,
+            ReportFormat.XLSX,
+            title="Informe de ventas",
+            dataset=dataset,
+            column_mappings=mappings,
+        )
+        changed_dataset = replace(
+            dataset,
+            rows=(DatasetRow(2, ("Beatriz",), 1, False),),
+        )
+
+        with self.assertRaises(StaleReportPreviewError):
+            self.generator.finalize(
+                preview,
+                self.business_result,
+                approved=True,
+                dataset=changed_dataset,
+                column_mappings=mappings,
+            )
 
     def test_finalize_requires_explicit_approval(self):
         preview = self.generator.preview(
@@ -186,7 +294,7 @@ class ReportGenerationTests(unittest.TestCase):
 
         self.assertTrue(artifact.path.is_file())
         self.assertFalse(artifact.draft)
-        self.assertNotIn("BORRADOR", str(workbook["INFORME"]["A4"].value))
+        self.assertNotIn("BORRADOR", str(workbook["Resumen"]["A4"].value))
 
     def test_preview_file_tampering_blocks_finalization(self):
         preview = self.generator.preview(

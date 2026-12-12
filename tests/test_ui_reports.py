@@ -55,7 +55,7 @@ class ReportsPageTests(unittest.TestCase):
             "Estado de pago,Importe\nPagadas,100.50\nPor Pagar,200.00\nPagadas,50.25\n",
             encoding="utf-8",
         )
-        preparation = DatasetPreparationService().prepare(
+        self.preparation = DatasetPreparationService().prepare(
             source,
             selected_sheet_name="pagos",
             header_row_number=1,
@@ -71,17 +71,22 @@ class ReportsPageTests(unittest.TestCase):
             ),
             include_grand_total=True,
         )
-        self.workflow_result = AnalysisWorkflow().execute(preparation, request)
+        self.workflow_result = AnalysisWorkflow().execute(self.preparation, request)
 
     def test_desktop_routes_verified_analysis_into_reports(self):
         window = MainWindow(self.context)
         self.addCleanup(window.close)
+        window.pages["analysis"].preparation = self.preparation
 
         window.pages["analysis"].analysis_completed.emit(self.workflow_result)
 
         self.assertIs(
             window.pages["reports"].workflow_result,
             self.workflow_result,
+        )
+        self.assertIs(
+            window.pages["reports"].dataset,
+            self.preparation.dataset,
         )
         self.assertEqual(window.context_audit.text(), "Auditoría: verificada")
 
@@ -95,7 +100,7 @@ class ReportsPageTests(unittest.TestCase):
         self.assertIn("análisis auditado", self.page.status_label.text().casefold())
 
     def test_report_preview_must_be_opened_and_approved_before_finalization(self):
-        self.page.set_workflow_result(self.workflow_result)
+        self.page.set_workflow_result(self.workflow_result, self.preparation)
         self.page.build_business_intelligence()
 
         self.assertIsNotNone(self.page.business_result)
@@ -109,6 +114,11 @@ class ReportsPageTests(unittest.TestCase):
         self.assertNotIn(str(self.page.preview.path.parent), self.page.preview_label.text())
         self.assertTrue(self.page.preview.draft)
         self.assertFalse(self.page.finalize_button.isEnabled())
+        from openpyxl import load_workbook
+
+        report_workbook = load_workbook(self.page.preview.path, data_only=True)
+        self.assertIn("Datos", report_workbook.sheetnames)
+        self.assertEqual(report_workbook["Datos"]["B5"].value, "Pagadas")
 
         with patch("ui.pages.reports_page.QDesktopServices.openUrl", return_value=True):
             self.page.open_preview()

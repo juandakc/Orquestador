@@ -30,8 +30,8 @@ from ui.theme import PAGE_CONTENT_MARGINS, PAGE_SECTION_SPACING
 
 
 REPORT_FORMATS = {
-    "PDF": ReportFormat.PDF,
     "Excel (.xlsx)": ReportFormat.XLSX,
+    "PDF": ReportFormat.PDF,
     "Imagen PNG": ReportFormat.PNG,
     "Imagen JPG": ReportFormat.JPG,
 }
@@ -49,6 +49,8 @@ class ReportsPage(QWidget):
         self.report_generator = report_generator
         self.workflow_result = None
         self.business_result = None
+        self.dataset = None
+        self.column_mappings = ()
         self.preview = None
         self.preview_opened = False
         self.artifact = None
@@ -177,9 +179,15 @@ class ReportsPage(QWidget):
     def _emit_draft_changed(self, *_):
         self.draft_changed.emit()
 
-    def set_workflow_result(self, workflow_result):
+    def set_workflow_result(self, workflow_result, preparation=None):
         """Recibe el último resultado del análisis; cualquier nueva ejecución invalida lo previo."""
         self.workflow_result = workflow_result
+        self.dataset = getattr(preparation, "dataset", None)
+        self.column_mappings = (
+            tuple(getattr(preparation, "column_mappings", ()))
+            if self.dataset is not None
+            else ()
+        )
         self.business_result = None
         self.preview = None
         self.preview_opened = False
@@ -297,6 +305,8 @@ class ReportsPage(QWidget):
                 report_format,
                 title=self.title_input.text(),
                 report_type="business_analysis",
+                dataset=self.dataset,
+                column_mappings=self.column_mappings,
             )
         except (ReportGenerationError, OSError, ValueError) as exc:
             self.status_label.setText(
@@ -363,6 +373,8 @@ class ReportsPage(QWidget):
                 self.preview,
                 self.business_result,
                 approved=True,
+                dataset=self.dataset,
+                column_mappings=self.column_mappings,
             )
         except (
             ReportApprovalRequiredError,

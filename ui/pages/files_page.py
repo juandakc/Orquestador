@@ -73,11 +73,14 @@ class FilesPage(QWidget):
         preparation_service=None,
         project_service=None,
         parent=None,
+        *,
+        ai_interpreter=None,
     ):
         super().__init__(parent)
         self.source_file_service = source_file_service
         self.preparation_service = preparation_service
         self.project_service = project_service
+        self.ai_interpreter = ai_interpreter
         self.project = None
         self.current_source_file = None
 
@@ -272,6 +275,7 @@ class FilesPage(QWidget):
             self.source_file_service,
             self.current_source_file,
             self,
+            ai_interpreter=self.ai_interpreter,
         )
         dialog.exec()
         if dialog.preparation_result is not None:

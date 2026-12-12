@@ -9,7 +9,12 @@ from .headers import HeaderDetection, HeaderDetector
 from .profiling import DatasetProfile, DatasetProfiler
 from .quality import DataQualityAnalyzer, DataQualityReport
 from .reader import RawWorkbook, WorkbookReader
-from .semantic_mapping import ColumnMapping, MappingValidation, MappingValidator
+from .semantic_mapping import (
+    ColumnMapping,
+    ColumnRelationship,
+    MappingValidation,
+    MappingValidator,
+)
 
 
 class PreparationError(ValueError):
@@ -51,10 +56,14 @@ class PreparationResult:
     mapping_validation: MappingValidation | None = None
     warnings: tuple[str, ...] = ()
     column_mappings: tuple[ColumnMapping, ...] = ()
+    interpretation_summary: str | None = None
+    interpretation_source: str | None = None
+    interpretation_warnings: tuple[str, ...] = ()
+    column_relationships: tuple[ColumnRelationship, ...] = ()
 
     @property
     def ready_for_semantic_analysis(self) -> bool:
-        """Indica si el mapping explícito fue validado; no sustituye la auditoría."""
+        """Indica si los mappings aprobados y validados están listos para analizar."""
         return self.status is PreparationStatus.READY_FOR_SEMANTIC_ANALYSIS
 
 
@@ -63,8 +72,8 @@ class DatasetPreparationService:
 
     La primera llamada puede inspeccionar el libro y devolver candidatos, pero nunca
     acepta automáticamente una hoja o una fila de encabezado. El consumidor debe
-    volver a llamar con la selección confirmada. Los mappings, si se suministran,
-    también deben estar confirmados por el usuario.
+    volver a llamar con la selección confirmada. Los mappings deben estar aprobados
+    por una persona o por una interpretación automática validada.
     """
 
     def __init__(
@@ -98,6 +107,10 @@ class DatasetPreparationService:
         selected_sheet_name: str | None = None,
         header_row_number: int | None = None,
         column_mappings: tuple[ColumnMapping, ...] | None = None,
+        interpretation_summary: str | None = None,
+        interpretation_source: str | None = None,
+        interpretation_warnings: tuple[str, ...] = (),
+        column_relationships: tuple[ColumnRelationship, ...] = (),
         expected_sha256: str | None = None,
         source_display_name: str | None = None,
     ) -> PreparationResult:
@@ -130,6 +143,37 @@ class DatasetPreparationService:
             not isinstance(mapping, ColumnMapping) for mapping in column_mappings
         ):
             raise PreparationError("Cada mapping debe ser una instancia de ColumnMapping.")
+        if interpretation_summary is not None and (
+            not isinstance(interpretation_summary, str)
+            or not interpretation_summary.strip()
+            or len(interpretation_summary) > 500
+        ):
+            raise PreparationError("El resumen de interpretación no es válido.")
+        if interpretation_source is not None and (
+            not isinstance(interpretation_source, str)
+            or interpretation_source not in {"ai", "rules", "manual"}
+        ):
+            raise PreparationError("La procedencia de interpretación no es válida.")
+        if (interpretation_summary is None) != (interpretation_source is None):
+            raise PreparationError(
+                "El resumen y la procedencia de interpretación deben proporcionarse juntos."
+            )
+        if (
+            not isinstance(interpretation_warnings, tuple)
+            or any(
+                not isinstance(warning, str) or not warning.strip()
+                for warning in interpretation_warnings
+            )
+        ):
+            raise PreparationError("Las advertencias de interpretación no son válidas.")
+        if (
+            not isinstance(column_relationships, tuple)
+            or any(
+                not isinstance(relationship, ColumnRelationship)
+                for relationship in column_relationships
+            )
+        ):
+            raise PreparationError("Las relaciones entre columnas no son válidas.")
         if column_mappings is not None and (
             selected_sheet_name is None or header_row_number is None
         ):
@@ -206,6 +250,38 @@ class DatasetPreparationService:
 
         profile = self._profiler.profile(dataset)
         quality_report = self._quality_analyzer.analyze(dataset, profile)
+        known_column_ids = {column.id for column in dataset.columns}
+        seen_relationships = set()
+        for relationship in column_relationships:
+            if (
+                not isinstance(relationship.source_column_id, str)
+                or not isinstance(relationship.target_column_id, str)
+                or relationship.source_column_id not in known_column_ids
+                or relationship.target_column_id not in known_column_ids
+                or relationship.source_column_id == relationship.target_column_id
+                or not isinstance(relationship.meaning, str)
+                or not relationship.meaning.strip()
+                or not isinstance(relationship.evidence, tuple)
+                or not relationship.evidence
+                or any(
+                    not isinstance(evidence, str) or not evidence.strip()
+                    for evidence in relationship.evidence
+                )
+                or not isinstance(relationship.confidence, str)
+                or relationship.confidence
+                not in MappingValidator.CONFIDENCE_LEVELS - {"unknown", "baja", "media", "alta"}
+            ):
+                raise PreparationError(
+                    "Las relaciones propuestas no coinciden con la estructura del dataset."
+                )
+            pair = frozenset(
+                (relationship.source_column_id, relationship.target_column_id)
+            )
+            if pair in seen_relationships:
+                raise PreparationError(
+                    "Una relación entre columnas fue propuesta más de una vez."
+                )
+            seen_relationships.add(pair)
 
         if column_mappings is None:
             status = PreparationStatus.MAPPING_REQUIRED
@@ -231,8 +307,12 @@ class DatasetPreparationService:
             profile=profile,
             quality_report=quality_report,
             mapping_validation=mapping_validation,
-            warnings=profile.warnings,
+            warnings=tuple(dict.fromkeys((*profile.warnings, *interpretation_warnings))),
             column_mappings=column_mappings or (),
+            interpretation_summary=interpretation_summary,
+            interpretation_source=interpretation_source,
+            interpretation_warnings=interpretation_warnings,
+            column_relationships=column_relationships,
         )
 
     @staticmethod
@@ -249,6 +329,10 @@ class DatasetPreparationService:
         mapping_validation: MappingValidation | None = None,
         warnings: tuple[str, ...] = (),
         column_mappings: tuple[ColumnMapping, ...] = (),
+        interpretation_summary: str | None = None,
+        interpretation_source: str | None = None,
+        interpretation_warnings: tuple[str, ...] = (),
+        column_relationships: tuple[ColumnRelationship, ...] = (),
     ) -> PreparationResult:
         return PreparationResult(
             status=status,
@@ -264,4 +348,8 @@ class DatasetPreparationService:
             mapping_validation=mapping_validation,
             warnings=tuple(warnings),
             column_mappings=column_mappings,
+            interpretation_summary=interpretation_summary,
+            interpretation_source=interpretation_source,
+            interpretation_warnings=interpretation_warnings,
+            column_relationships=column_relationships,
         )

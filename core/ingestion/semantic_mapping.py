@@ -52,6 +52,27 @@ class ColumnMapping:
     role: str
     confirmed_by_user: bool
     currency: str | None = None
+    approved_automatically: bool = False
+    decision_source: str = "user"
+    interpretation: str = ""
+    evidence: tuple[str, ...] = ()
+    confidence: str = "unknown"
+    warnings: tuple[str, ...] = ()
+    ambiguities: tuple[str, ...] = ()
+    related_column_ids: tuple[str, ...] = ()
+
+    @property
+    def approved(self) -> bool:
+        return self.confirmed_by_user or self.approved_automatically
+
+
+@dataclass(frozen=True)
+class ColumnRelationship:
+    source_column_id: str
+    target_column_id: str
+    meaning: str
+    evidence: tuple[str, ...]
+    confidence: str
 
 
 @dataclass(frozen=True)
@@ -147,6 +168,7 @@ class SemanticMappingSuggester:
         }
         has_tax_context = {"neto", "iva", "total"}.issubset(header_labels)
         suggestions = []
+        semantic_names = set()
         for column in dataset.columns:
             column_profile = profiles[column.id]
             label = cls._normalize(column.source_label or "")
@@ -164,7 +186,18 @@ class SemanticMappingSuggester:
             if not has_values:
                 suggestions.append(
                     ColumnMappingSuggestion(
-                        ColumnMapping(column.id, None, "unknown", "ignore", False),
+                        ColumnMapping(
+                            column_id=column.id,
+                            semantic_name=None,
+                            semantic_type="unknown",
+                            role="ignore",
+                            confirmed_by_user=False,
+                            approved_automatically=True,
+                            decision_source="rules",
+                            interpretation="Columna vacía; no hay valores que interpretar.",
+                            evidence=("No se observaron valores en la columna.",),
+                            confidence="high",
+                        ),
                         False,
                         "La columna no contiene valores.",
                         "Sin datos para interpretar",
@@ -237,15 +270,34 @@ class SemanticMappingSuggester:
             normalized_name = re.sub(r"[^a-z0-9]+", "_", label).strip("_")
             if not normalized_name or not normalized_name[0].isalpha():
                 normalized_name = f"columna_{column.position}"
+            if normalized_name in semantic_names:
+                normalized_name = f"{normalized_name}_columna_{column.position}"
+            semantic_names.add(normalized_name)
 
             needs_confirmation = (
                 not column.has_header
                 or column.duplicate_label
                 or semantic_type == "unknown"
-                or column_profile.type_consistency < 0.8
-                or ambiguous_numeric_text
-                or (label == "iva" and not has_tax_context)
-                or (contact_header and not phone_evidence)
+                or (
+                    column_profile.type_consistency < 0.8
+                    and not money_header
+                    and not contact_header
+                )
+                or (
+                    ambiguous_numeric_text
+                    and not money_header
+                    and not contact_header
+                )
+                or (
+                    ambiguous_numeric_text
+                    and money_header
+                    and not contact_header
+                    and label not in {"neto", "iva", "total", "pagado", "por pagar", "saldo"}
+                )
+                or (
+                    label == "iva"
+                    and not has_tax_context
+                )
             )
             reason = (
                 "El encabezado está vacío o duplicado."
@@ -299,14 +351,40 @@ class SemanticMappingSuggester:
                 if semantic_type != "unknown"
                 else "Significado sin determinar"
             )
+            evidence = []
+            if column.has_header:
+                evidence.append(f"Encabezado: {column.display_label}")
+            if observed != "empty":
+                evidence.append(
+                    f"Los valores observados son principalmente de tipo {observed}."
+                )
+            if words & cls._MONEY_WORDS and numeric_evidence:
+                evidence.append(
+                    "El encabezado contiene una referencia financiera y los valores son numéricos."
+                )
+            if contact_header and phone_evidence:
+                evidence.append("Los valores tienen formato de teléfono.")
+            if needs_confirmation:
+                warnings = (reason,)
+                ambiguities = (reason,)
+            else:
+                warnings = ()
+                ambiguities = ()
             suggestions.append(
                 ColumnMappingSuggestion(
                     ColumnMapping(
-                        column.id,
-                        normalized_name,
-                        semantic_type,
-                        role,
-                        False,
+                        column_id=column.id,
+                        semantic_name=normalized_name,
+                        semantic_type=semantic_type,
+                        role=role,
+                        confirmed_by_user=False,
+                        approved_automatically=not needs_confirmation,
+                        decision_source="rules",
+                        interpretation=interpretation,
+                        evidence=tuple(evidence),
+                        confidence=confidence,
+                        warnings=warnings,
+                        ambiguities=ambiguities,
                     ),
                     needs_confirmation,
                     reason,
@@ -318,13 +396,17 @@ class SemanticMappingSuggester:
 
 
 class MappingValidator:
-    """Exige una decisión confirmada para cada columna del dataset."""
+    """Exige una decisión aprobada y válida para cada columna del dataset."""
 
     SEMANTIC_TYPES = frozenset(
         {"text", "number", "date", "datetime", "currency", "percentage",
          "boolean", "identifier", "payment_status", "unknown"}
     )
     ROLES = frozenset({"dimension", "measure", "identifier", "ignore"})
+    DECISION_SOURCES = frozenset({"user", "rules", "ai"})
+    CONFIDENCE_LEVELS = frozenset(
+        {"unknown", "low", "medium", "high", "baja", "media", "alta"}
+    )
     _NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 
     def validate(
@@ -334,8 +416,12 @@ class MappingValidator:
         warnings = []
         known_columns = {column.id for column in dataset.columns}
         seen = set()
+        names: dict[str, str] = {}
 
         for mapping in mappings:
+            if not isinstance(mapping.column_id, str):
+                errors.append("Un mapping contiene un identificador de columna no válido.")
+                continue
             if mapping.column_id not in known_columns:
                 errors.append(
                     f"La columna {mapping.column_id!r} no pertenece al dataset."
@@ -348,15 +434,91 @@ class MappingValidator:
                 continue
             seen.add(mapping.column_id)
 
-            if not mapping.confirmed_by_user:
+            if type(mapping.confirmed_by_user) is not bool:
                 errors.append(
-                    f"El mapping de {mapping.column_id!r} requiere confirmación del usuario."
+                    f"La confirmación de {mapping.column_id!r} debe ser booleana."
                 )
-            if mapping.semantic_type not in self.SEMANTIC_TYPES:
+            if type(mapping.approved_automatically) is not bool:
+                errors.append(
+                    f"La aprobación automática de {mapping.column_id!r} debe ser booleana."
+                )
+            if mapping.confirmed_by_user and mapping.approved_automatically:
+                errors.append(
+                    f"La columna {mapping.column_id!r} no puede tener dos fuentes de aprobación."
+                )
+            if not mapping.approved:
+                errors.append(
+                    f"El mapping de {mapping.column_id!r} requiere confirmación o validación automática."
+                )
+            if mapping.approved_automatically and (
+                not mapping.evidence
+                or mapping.ambiguities
+                or not isinstance(mapping.interpretation, str)
+                or not mapping.interpretation.strip()
+            ):
+                errors.append(
+                    f"La aprobación automática de {mapping.column_id!r} carece de evidencia "
+                    "o conserva dudas sin resolver."
+                )
+            if (
+                not isinstance(mapping.decision_source, str)
+                or mapping.decision_source not in self.DECISION_SOURCES
+            ):
+                errors.append(
+                    f"La procedencia de {mapping.column_id!r} no está permitida."
+                )
+            elif mapping.approved_automatically and mapping.decision_source == "user":
+                errors.append(
+                    f"La aprobación automática de {mapping.column_id!r} necesita una procedencia automática."
+                )
+            elif mapping.confirmed_by_user and mapping.decision_source != "user":
+                errors.append(
+                    f"La columna {mapping.column_id!r} confirmada por una persona debe declarar esa procedencia."
+                )
+            if (
+                not isinstance(mapping.confidence, str)
+                or mapping.confidence not in self.CONFIDENCE_LEVELS
+            ):
+                errors.append(
+                    f"La confianza de {mapping.column_id!r} no está permitida."
+                )
+            for field_name in ("evidence", "warnings", "ambiguities", "related_column_ids"):
+                field_value = getattr(mapping, field_name)
+                if (
+                    not isinstance(field_value, tuple)
+                    or any(not isinstance(value, str) or not value.strip() for value in field_value)
+                ):
+                    errors.append(
+                        f"Los datos de {field_name} de {mapping.column_id!r} no son válidos."
+                    )
+            if not isinstance(mapping.interpretation, str):
+                errors.append(
+                    f"La interpretación de {mapping.column_id!r} no es válida."
+                )
+            related_ids = mapping.related_column_ids
+            if isinstance(related_ids, tuple) and (
+                any(
+                    not isinstance(related_id, str)
+                    or related_id not in known_columns
+                    or related_id == mapping.column_id
+                    for related_id in related_ids
+                )
+                or (
+                    all(isinstance(related_id, str) for related_id in related_ids)
+                    and len(set(related_ids)) != len(related_ids)
+                )
+            ):
+                errors.append(
+                    f"Las relaciones de {mapping.column_id!r} hacen referencia a columnas inválidas."
+                )
+            if (
+                not isinstance(mapping.semantic_type, str)
+                or mapping.semantic_type not in self.SEMANTIC_TYPES
+            ):
                 errors.append(
                     f"Tipo semántico inválido para {mapping.column_id!r}."
                 )
-            if mapping.role not in self.ROLES:
+            if not isinstance(mapping.role, str) or mapping.role not in self.ROLES:
                 errors.append(f"Rol inválido para {mapping.column_id!r}.")
                 continue
 
@@ -378,6 +540,13 @@ class MappingValidator:
                 errors.append(
                     f"El nombre semántico de {mapping.column_id!r} debe ser un identificador snake_case."
                 )
+            elif mapping.semantic_name in names:
+                errors.append(
+                    f"Las columnas {names[mapping.semantic_name]!r} y {mapping.column_id!r} "
+                    "no pueden compartir el mismo nombre semántico."
+                )
+            else:
+                names[mapping.semantic_name] = mapping.column_id
             if mapping.semantic_type == "unknown":
                 errors.append(
                     f"La columna {mapping.column_id!r} necesita un tipo semántico explícito."

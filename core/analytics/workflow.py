@@ -74,7 +74,7 @@ class AnalysisWorkflow:
                 WorkflowStatus.PREPARATION_REQUIRED,
                 None,
                 None,
-                "El archivo necesita selección explícita y mappings completos confirmados antes del análisis.",
+                "El archivo necesita una interpretación validada y mappings completos antes del análisis.",
                 preparation.warnings,
             )
 

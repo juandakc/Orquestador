@@ -1,10 +1,12 @@
 """Diálogo guiado para inspeccionar y preparar una fuente tabular."""
 
+import logging
 import re
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal, Slot
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -26,14 +28,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.ai import AIDataInterpretation, CancellationToken
+from core.ai.errors import AIGatewayError
 from core.ingestion.preparation import PreparationStatus
 from core.ingestion.semantic_mapping import (
     ColumnMapping,
+    ColumnRelationship,
     SemanticMappingSuggester,
 )
 from ui.table_style import configure_data_table
 from ui.error_messages import safe_error_message
 from ui.theme import CONTROL_SPACING, DIALOG_CONTENT_MARGINS
+
+
+logger = logging.getLogger(__name__)
+_ACTIVE_INTERPRETATION_WORKERS = set()
 
 
 SEMANTIC_TYPES = (
@@ -51,11 +60,67 @@ SEMANTIC_TYPES = (
 ROLES = ("dimension", "measure", "identifier", "ignore")
 
 
+class _InterpretationWorkerSignals(QObject):
+    succeeded = Signal(int, object)
+    failed = Signal(int, str)
+    finished = Signal(int)
+
+
+class _InterpretationWorker(QRunnable):
+    def __init__(
+        self,
+        interpreter,
+        dataset,
+        profile,
+        generation,
+        cancellation,
+    ):
+        super().__init__()
+        self.interpreter = interpreter
+        self.dataset = dataset
+        self.profile = profile
+        self.generation = generation
+        self.cancellation = cancellation
+        self.signals = _InterpretationWorkerSignals()
+
+    @Slot()
+    def run(self):
+        try:
+            result = self.interpreter.interpret(
+                self.dataset,
+                self.profile,
+                cancellation=self.cancellation,
+            )
+        except (AIGatewayError, ValueError) as exc:
+            if not self.cancellation.cancelled:
+                self.signals.failed.emit(self.generation, str(exc))
+        except Exception as exc:
+            logger.error(
+                "Unexpected data interpretation failure error_type=%s",
+                type(exc).__name__,
+            )
+            if not self.cancellation.cancelled:
+                self.signals.failed.emit(
+                    self.generation,
+                    "Ocurrió un error inesperado al interpretar el archivo.",
+                )
+        else:
+            if not self.cancellation.cancelled:
+                self.signals.succeeded.emit(self.generation, result)
+        finally:
+            try:
+                if not self.cancellation.cancelled:
+                    self.signals.finished.emit(self.generation)
+            finally:
+                _ACTIVE_INTERPRETATION_WORKERS.discard(self)
+
+
 class PreparationDialog(QDialog):
     """Permite confirmar hoja, encabezado y semántica sin alterar la fuente."""
 
     preparation_completed = Signal(object)
     draft_changed = Signal()
+    interpretation_finished = Signal(object)
 
     def __init__(
         self,
@@ -65,15 +130,27 @@ class PreparationDialog(QDialog):
         parent=None,
         *,
         embedded=False,
+        ai_interpreter=None,
     ):
         super().__init__(parent)
         self.embedded = embedded
         self.preparation_service = preparation_service
         self.source_file_service = source_file_service
         self.source_file = source_file
+        self.ai_interpreter = ai_interpreter
         self.preparation_result = None
         self._sheet_metadata = {}
         self._mapping_suggestions = ()
+        self._data_interpretation = None
+        self._interpretation_summary = ""
+        self._interpretation_source = None
+        self._interpretation_warnings = ()
+        self._column_relationships = ()
+        self._interpretation_pending = False
+        self._interpretation_generation = 0
+        self._interpretation_cancellation = None
+        self._interpretation_tasks = {}
+        self._restore_in_progress = False
         self._header_confirmed = False
         self._preview_selection = None
         self._setting_selection = False
@@ -169,7 +246,8 @@ class PreparationDialog(QDialog):
         self.ambiguous_mapping_label.setObjectName("sectionTitle")
         ambiguous_layout.addWidget(self.ambiguous_mapping_label)
         self.ambiguous_instructions = QLabel(
-            "Revisa la propuesta y confirma o cambia solo las columnas señaladas."
+            "La IA no pudo resolver estas dudas con la evidencia disponible. "
+            "Responde solo las preguntas señaladas."
         )
         self.ambiguous_instructions.setObjectName("muted")
         self.ambiguous_instructions.setWordWrap(True)
@@ -189,6 +267,11 @@ class PreparationDialog(QDialog):
         self.interpretation_label.setWordWrap(True)
         self.interpretation_label.setObjectName("workflowStatus")
         layout.addWidget(self.interpretation_label)
+        self.interpretation_summary_label = QLabel()
+        self.interpretation_summary_label.setObjectName("muted")
+        self.interpretation_summary_label.setWordWrap(True)
+        self.interpretation_summary_label.hide()
+        layout.addWidget(self.interpretation_summary_label)
 
         self.advanced_toggle = QPushButton("Opciones avanzadas")
         self.advanced_toggle.setCheckable(True)
@@ -270,6 +353,10 @@ class PreparationDialog(QDialog):
         self.advanced_toggle.toggled.connect(self._toggle_advanced)
         self.sheet_combo.currentIndexChanged.connect(self._emit_draft_changed)
 
+    def closeEvent(self, event):
+        self._cancel_interpretation()
+        super().closeEvent(event)
+
     def inspect_source(self):
         """Inspecciona la fuente y prepara una vista previa de la mejor propuesta."""
         try:
@@ -346,6 +433,7 @@ class PreparationDialog(QDialog):
 
     def _apply_sheet_selection(self, sheet_name):
         sheet = self._sheet_metadata.get(sheet_name)
+        self._cancel_interpretation()
         self._clear_preview()
         self.mapping_table.setRowCount(0)
         self._mapping_suggestions = ()
@@ -446,7 +534,8 @@ class PreparationDialog(QDialog):
     def can_continue(self):
         result = self.preparation_result
         if (
-            result is None
+            self._interpretation_pending
+            or result is None
             or result.dataset is None
             or self._preview_selection
             != (result.dataset.sheet_name, result.dataset.header_row_number)
@@ -471,27 +560,70 @@ class PreparationDialog(QDialog):
             confirmation = self.mapping_table.cellWidget(row, 5)
             suggestion = self._mapping_suggestions[row]
             role = role_combo.currentText()
+            semantic_name = None if role == "ignore" else name_input.text().strip()
+            semantic_type = "unknown" if role == "ignore" else type_combo.currentText()
+            currency = (
+                None
+                if role == "ignore"
+                else currency_input.text().strip() or None
+            )
+            unchanged_suggestion = (
+                semantic_name == suggestion.mapping.semantic_name
+                and semantic_type == suggestion.mapping.semantic_type
+                and role == suggestion.mapping.role
+                and currency == suggestion.mapping.currency
+            )
+            automatic = bool(
+                (approve_suggestions or suggestion.mapping.decision_source == "ai")
+                and not suggestion.requires_confirmation
+                and suggestion.mapping.approved_automatically
+                and unchanged_suggestion
+                and not confirmation.isChecked()
+            )
+            user_adjusted = not unchanged_suggestion
             mappings.append(
                 ColumnMapping(
                     column_id=column.id,
-                    semantic_name=(
-                        None if role == "ignore" else name_input.text().strip()
-                    ),
-                    semantic_type=(
-                        "unknown" if role == "ignore" else type_combo.currentText()
-                    ),
+                    semantic_name=semantic_name,
+                    semantic_type=semantic_type,
                     role=role,
-                    confirmed_by_user=(
-                        confirmation.isChecked()
-                        or (
-                            approve_suggestions
-                            and not suggestion.requires_confirmation
-                        )
+                    confirmed_by_user=confirmation.isChecked(),
+                    currency=currency,
+                    approved_automatically=automatic,
+                    decision_source=(
+                        suggestion.mapping.decision_source
+                        if automatic
+                        else "user"
                     ),
-                    currency=(
-                        None
-                        if role == "ignore"
-                        else currency_input.text().strip() or None
+                    interpretation=(
+                        "Interpretación ajustada por el usuario."
+                        if user_adjusted and confirmation.isChecked()
+                        else suggestion.mapping.interpretation
+                    ),
+                    evidence=(
+                        ("Ajuste confirmado por el usuario.",)
+                        if user_adjusted and confirmation.isChecked()
+                        else suggestion.mapping.evidence
+                    ),
+                    confidence=(
+                        "unknown"
+                        if user_adjusted and confirmation.isChecked()
+                        else suggestion.mapping.confidence
+                    ),
+                    warnings=(
+                        ()
+                        if user_adjusted and confirmation.isChecked()
+                        else suggestion.mapping.warnings
+                    ),
+                    ambiguities=(
+                        ()
+                        if confirmation.isChecked()
+                        else suggestion.mapping.ambiguities
+                    ),
+                    related_column_ids=(
+                        ()
+                        if user_adjusted and confirmation.isChecked()
+                        else suggestion.mapping.related_column_ids
                     ),
                 )
             )
@@ -511,7 +643,15 @@ class PreparationDialog(QDialog):
         ).valid
 
     def build_dataset(self):
-        """Construye el dataset desde la selección actual and refreshes its preview."""
+        """Construye el dataset, muestra su vista previa e inicia interpretación automática."""
+        self._cancel_interpretation()
+        self._data_interpretation = None
+        self._interpretation_summary = ""
+        self._interpretation_source = None
+        self._interpretation_warnings = ()
+        self._column_relationships = ()
+        self.interpretation_summary_label.clear()
+        self.interpretation_summary_label.hide()
         self._clear_preview()
         self.mapping_table.setRowCount(0)
         self._mapping_suggestions = ()
@@ -571,9 +711,200 @@ class PreparationDialog(QDialog):
             f"{len(self.preparation_result.dataset.columns)} columnas"
         )
         self._refresh_ambiguous_mappings()
+        self._set_rules_interpretation()
+        if not self._restore_in_progress:
+            self._start_ai_interpretation()
         self._refresh_interpretation_state()
         self.draft_changed.emit()
         return self.preparation_result
+
+    def _cancel_interpretation(self):
+        self._interpretation_generation += 1
+        self._interpretation_pending = False
+        if self._interpretation_cancellation is not None:
+            self._interpretation_cancellation.cancel()
+            self._interpretation_cancellation = None
+
+    def _set_rules_interpretation(self, warning=None):
+        result = self.preparation_result
+        if result is None or result.dataset is None:
+            return
+        counts = {}
+        labels = {
+            "measure": "medidas",
+            "dimension": "campos descriptivos",
+            "identifier": "identificadores",
+        }
+        for suggestion in self._mapping_suggestions:
+            label = labels.get(suggestion.mapping.role, "otros campos")
+            counts[label] = counts.get(label, 0) + 1
+        summary_parts = [
+            f"{count} {label}"
+            for label, count in counts.items()
+        ]
+        self._interpretation_summary = (
+            f"Revisión automática basada en encabezados y valores: "
+            f"{', '.join(summary_parts)}."
+            if summary_parts
+            else "No se pudo resumir la estructura del archivo."
+        )
+        self._interpretation_source = "rules"
+        if warning:
+            self._interpretation_warnings = (warning,)
+        elif self.ai_interpreter is None:
+            self._interpretation_warnings = (
+                "La IA local no está configurada; se usaron reglas y perfiles deterministas.",
+            )
+        else:
+            self._interpretation_warnings = ()
+        self._column_relationships = ()
+        self._show_interpretation_summary()
+
+    def _start_ai_interpretation(self):
+        if self.ai_interpreter is None:
+            self._refresh_interpretation_state()
+            return
+        try:
+            configured = self.ai_interpreter.is_configured()
+        except Exception as exc:
+            logger.error(
+                "Could not read AI configuration error_type=%s",
+                type(exc).__name__,
+            )
+            self._set_rules_interpretation(
+                "No se pudo leer la configuración de IA local; "
+                "se conservaron las propuestas deterministas."
+            )
+            return
+        if not configured:
+            self._interpretation_warnings = (
+                "La IA local no está configurada; se usaron reglas y perfiles deterministas.",
+            )
+            self._show_interpretation_summary()
+            self._refresh_interpretation_state()
+            return
+
+        result = self.preparation_result
+        if result is None or result.dataset is None or result.profile is None:
+            return
+        self._interpretation_pending = True
+        self.interpretation_summary_label.hide()
+        self._interpretation_cancellation = CancellationToken()
+        generation = self._interpretation_generation
+        worker = _InterpretationWorker(
+            self.ai_interpreter,
+            result.dataset,
+            result.profile,
+            generation,
+            self._interpretation_cancellation,
+        )
+        worker.signals.succeeded.connect(self._apply_ai_interpretation)
+        worker.signals.failed.connect(self._ai_interpretation_failed)
+        worker.signals.finished.connect(self._interpretation_task_finished)
+        self._interpretation_tasks[generation] = worker
+        _ACTIVE_INTERPRETATION_WORKERS.add(worker)
+        self.interpretation_label.setText(
+            "Orquestador está interpretando una muestra del archivo."
+        )
+        self.interpretation_label.setProperty("status", "working")
+        self.interpretation_label.show()
+        self.draft_changed.emit()
+        QThreadPool.globalInstance().start(worker)
+
+    def _apply_ai_interpretation(self, generation, interpretation):
+        if (
+            generation != self._interpretation_generation
+            or not isinstance(interpretation, AIDataInterpretation)
+        ):
+            return
+        if len(interpretation.suggestions) != self.mapping_table.rowCount():
+            self._ai_interpretation_failed(
+                generation,
+                "La IA no interpretó todas las columnas del archivo.",
+            )
+            return
+        self._data_interpretation = interpretation
+        self._mapping_suggestions = interpretation.suggestions
+        self._interpretation_summary = interpretation.summary
+        self._interpretation_source = "ai"
+        self._interpretation_warnings = interpretation.warnings
+        self._column_relationships = interpretation.relationships
+        for row, suggestion in enumerate(self._mapping_suggestions):
+            mapping = suggestion.mapping
+            name_input = self.mapping_table.cellWidget(row, 1)
+            type_combo = self.mapping_table.cellWidget(row, 2)
+            role_combo = self.mapping_table.cellWidget(row, 3)
+            currency_input = self.mapping_table.cellWidget(row, 4)
+            confirmation = self.mapping_table.cellWidget(row, 5)
+            for widget in (
+                name_input,
+                type_combo,
+                role_combo,
+                currency_input,
+                confirmation,
+            ):
+                widget.blockSignals(True)
+            name_input.setText(mapping.semantic_name or "")
+            type_combo.setCurrentText(mapping.semantic_type)
+            role_combo.setCurrentText(mapping.role)
+            currency_input.setText(mapping.currency or "")
+            confirmation.setChecked(False)
+            confirmation.setText(
+                "Revisar" if suggestion.requires_confirmation else "IA validada"
+            )
+            confirmation.setToolTip(suggestion.reason)
+            for widget in (
+                name_input,
+                type_combo,
+                role_combo,
+                currency_input,
+                confirmation,
+            ):
+                widget.blockSignals(False)
+        self._interpretation_pending = False
+        self._build_ambiguous_controls()
+        self._refresh_ambiguous_mappings()
+        self._show_interpretation_summary()
+        self._refresh_interpretation_state()
+        self.interpretation_finished.emit(interpretation)
+        self.draft_changed.emit()
+
+    def _ai_interpretation_failed(self, generation, error_message):
+        if generation != self._interpretation_generation:
+            return
+        safe_reason = safe_error_message(
+            error_message,
+            "No se pudo completar la interpretación con IA local.",
+        )
+        self._interpretation_pending = False
+        self._set_rules_interpretation(
+            f"No se pudo completar la interpretación con IA local ({safe_reason}); "
+            "se conservaron las propuestas deterministas."
+        )
+        self._refresh_ambiguous_mappings()
+        self._refresh_interpretation_state()
+        self.interpretation_finished.emit(None)
+        self.draft_changed.emit()
+
+    def _interpretation_task_finished(self, generation):
+        self._interpretation_tasks.pop(generation, None)
+
+    def _show_interpretation_summary(self):
+        if not self._interpretation_summary:
+            self.interpretation_summary_label.clear()
+            self.interpretation_summary_label.hide()
+            return
+        details = [self._interpretation_summary]
+        if self._column_relationships:
+            relations = "; ".join(
+                f"{item.source_column_id} ↔ {item.target_column_id}: {item.meaning}"
+                for item in self._column_relationships[:3]
+            )
+            details.append(f"Relaciones posibles: {relations}.")
+        if self._interpretation_warnings:
+            details.append(self._interpretation_warnings[0])
+        self.interpretation_summary_label.setText(" ".join(details))
+        self.interpretation_summary_label.show()
 
     def _render_preview(self):
         dataset = self.preparation_result.dataset
@@ -627,9 +958,14 @@ class PreparationDialog(QDialog):
     def _refresh_interpretation_state(self):
         result = self.preparation_result
         pending_decision = (
-            not self._header_confirmed or self._has_pending_mappings
+            self._interpretation_pending
+            or not self._header_confirmed
+            or self._has_pending_mappings
         )
-        if result is None or result.dataset is None:
+        if self._interpretation_pending:
+            text = "Orquestador está interpretando una muestra del archivo."
+            self.interpretation_label.setProperty("status", "working")
+        elif result is None or result.dataset is None:
             text = "Encontramos información que necesita revisión."
             self.interpretation_label.setProperty("status", "warning")
         elif result.quality_report and any(
@@ -641,12 +977,18 @@ class PreparationDialog(QDialog):
         elif pending_decision or not self._mapping_selections_valid():
             text = "Revisión pendiente."
             self.interpretation_label.setProperty("status", "warning")
-        else:
-            text = "Estructura detectada correctamente."
+        elif self._interpretation_source == "ai":
+            text = "Archivo comprendido correctamente."
             self.interpretation_label.setProperty("status", "success")
+        else:
+            text = "Interpretación preliminar lista; la IA local no está configurada."
+            self.interpretation_label.setProperty("status", "warning")
         self.interpretation_label.setText(text)
         self.interpretation_label.setVisible(
-            result is None or result.dataset is None or not pending_decision
+            self._interpretation_pending
+            or result is None
+            or result.dataset is None
+            or not pending_decision
         )
         self.interpretation_label.style().unpolish(self.interpretation_label)
         self.interpretation_label.style().polish(self.interpretation_label)
@@ -716,9 +1058,16 @@ class PreparationDialog(QDialog):
             role_combo.setCurrentText(mapping.role)
             self.mapping_table.setCellWidget(row, 3, role_combo)
             currency_input = QLineEdit()
-            confirmation = QCheckBox(
-                "Revisar" if suggestion.requires_confirmation else "Propuesta"
+            confirmation_text = (
+                "Revisar"
+                if suggestion.requires_confirmation
+                else (
+                    "IA validada"
+                    if mapping.decision_source == "ai"
+                    else "Regla validada"
+                )
             )
+            confirmation = QCheckBox(confirmation_text)
             confirmation.setToolTip(suggestion.reason)
             self.mapping_table.setCellWidget(row, 4, currency_input)
             self.mapping_table.setCellWidget(row, 5, confirmation)
@@ -766,6 +1115,13 @@ class PreparationDialog(QDialog):
             reason_label.setObjectName("muted")
             reason_label.setWordWrap(True)
             row_layout.addWidget(reason_label)
+            if suggestion.mapping.evidence:
+                evidence_label = QLabel(
+                    "Evidencia: " + "; ".join(suggestion.mapping.evidence[:3])
+                )
+                evidence_label.setObjectName("muted")
+                evidence_label.setWordWrap(True)
+                row_layout.addWidget(evidence_label)
 
             choice_row = QHBoxLayout()
             choice = QComboBox()
@@ -900,18 +1256,12 @@ class PreparationDialog(QDialog):
         return self.validate_mappings(approve_suggestions=True)
 
     def validate_mappings(self, *, approve_suggestions=False):
-        """Valida mappings únicamente cuando cada decisión fue confirmada."""
+        """Valida las interpretaciones automáticas y las decisiones humanas."""
         if self.preparation_result is None or self.preparation_result.dataset is None:
             self.status_label.setText("Primero debes construir el dataset.")
             return None
 
         mappings = self._collect_mappings(approve_suggestions=approve_suggestions)
-        for row, suggestion in enumerate(self._mapping_suggestions):
-            if approve_suggestions and not suggestion.requires_confirmation:
-                confirmation = self.mapping_table.cellWidget(row, 5)
-                confirmation.setChecked(True)
-                confirmation.setText("Propuesta aceptada")
-
         try:
             path = self.source_file_service.path_for(self.source_file)
             self.preparation_result = self.preparation_service.prepare(
@@ -919,6 +1269,10 @@ class PreparationDialog(QDialog):
                 selected_sheet_name=self.preparation_result.selected_sheet_name,
                 header_row_number=self.preparation_result.header_row_number,
                 column_mappings=mappings,
+                interpretation_summary=self._interpretation_summary,
+                interpretation_source=self._interpretation_source,
+                interpretation_warnings=self._interpretation_warnings,
+                column_relationships=self._column_relationships,
                 expected_sha256=self.source_file.sha256,
                 source_display_name=self.source_file.original_name,
             )
@@ -941,7 +1295,7 @@ class PreparationDialog(QDialog):
                 self.quality_list.addItem(f"Advertencia: {warning}")
         if self.preparation_result.status is PreparationStatus.READY_FOR_SEMANTIC_ANALYSIS:
             self.status_label.setText(
-                "Preparación completada. Los mappings fueron confirmados y validados."
+                "Preparación completada. La interpretación y los datos fueron validados."
             )
             self.preparation_completed.emit(self.preparation_result)
         else:
@@ -957,14 +1311,40 @@ class PreparationDialog(QDialog):
         if self.preparation_result is not None:
             dataset = self.preparation_result.dataset
             for row, column in enumerate(dataset.columns if dataset is not None else ()):
+                name_input = self.mapping_table.cellWidget(row, 1)
+                type_combo = self.mapping_table.cellWidget(row, 2)
+                role_combo = self.mapping_table.cellWidget(row, 3)
+                currency_input = self.mapping_table.cellWidget(row, 4)
+                confirmation = self.mapping_table.cellWidget(row, 5)
+                if (
+                    name_input is None
+                    or type_combo is None
+                    or role_combo is None
+                    or currency_input is None
+                    or confirmation is None
+                    or row >= len(self._mapping_suggestions)
+                ):
+                    continue
                 mappings.append(
                     {
                         "column_id": column.id,
-                        "semantic_name": self.mapping_table.cellWidget(row, 1).text(),
-                        "semantic_type": self.mapping_table.cellWidget(row, 2).currentText(),
-                        "role": self.mapping_table.cellWidget(row, 3).currentText(),
-                        "currency": self.mapping_table.cellWidget(row, 4).text(),
-                        "confirmed": self.mapping_table.cellWidget(row, 5).isChecked(),
+                        "semantic_name": name_input.text(),
+                        "semantic_type": type_combo.currentText(),
+                        "role": role_combo.currentText(),
+                        "currency": currency_input.text(),
+                        "confirmed": confirmation.isChecked(),
+                        "approved_automatically": (
+                            self._mapping_suggestions[row].mapping.approved_automatically
+                        ),
+                        "decision_source": self._mapping_suggestions[row].mapping.decision_source,
+                        "interpretation": self._mapping_suggestions[row].mapping.interpretation,
+                        "evidence": list(self._mapping_suggestions[row].mapping.evidence),
+                        "confidence": self._mapping_suggestions[row].mapping.confidence,
+                        "warnings": list(self._mapping_suggestions[row].mapping.warnings),
+                        "ambiguities": list(self._mapping_suggestions[row].mapping.ambiguities),
+                        "related_column_ids": list(
+                            self._mapping_suggestions[row].mapping.related_column_ids
+                        ),
                     }
                 )
         return {
@@ -976,60 +1356,225 @@ class PreparationDialog(QDialog):
             "header_row": self.header_row_spin.value(),
             "header_confirmed": self._header_confirmed,
             "mappings": mappings,
+            "interpretation_summary": self._interpretation_summary,
+            "interpretation_source": self._interpretation_source,
+            "interpretation_warnings": list(self._interpretation_warnings),
+            "column_relationships": [
+                {
+                    "source_column_id": relation.source_column_id,
+                    "target_column_id": relation.target_column_id,
+                    "meaning": relation.meaning,
+                    "evidence": list(relation.evidence),
+                    "confidence": relation.confidence,
+                }
+                for relation in self._column_relationships
+            ],
         }
 
     def restore_draft_state(self, state):
         if not isinstance(state, dict):
             return None
-        self.inspect_source()
-        sheet_name = state.get("sheet_name")
-        if not isinstance(sheet_name, str):
-            return None
-        sheet_index = self.sheet_combo.findData(sheet_name)
-        if sheet_index < 0:
-            return None
-        self.sheet_combo.setCurrentIndex(sheet_index)
-        header_row = state.get("header_row")
-        if not isinstance(header_row, int) or header_row < 1:
-            return None
-        self.header_row_spin.setValue(header_row)
-        result = self.build_dataset()
-        if result is None or result.dataset is None:
+        self._restore_in_progress = True
+        try:
+            self.inspect_source()
+            sheet_name = state.get("sheet_name")
+            if not isinstance(sheet_name, str):
+                return None
+            sheet_index = self.sheet_combo.findData(sheet_name)
+            if sheet_index < 0:
+                return None
+            self.sheet_combo.blockSignals(True)
+            self.sheet_combo.setCurrentIndex(sheet_index)
+            self.sheet_combo.blockSignals(False)
+            header_row = state.get("header_row")
+            if not isinstance(header_row, int) or header_row < 1:
+                return None
+            self.header_row_spin.blockSignals(True)
+            self.header_row_spin.setValue(header_row)
+            self.header_row_spin.blockSignals(False)
+            result = self.build_dataset()
+            if result is None or result.dataset is None:
+                return result
+            header_confirmed = state.get("header_confirmed")
+            if isinstance(header_confirmed, bool):
+                self._header_confirmed = header_confirmed
+                self.header_confirmation.blockSignals(True)
+                self.header_confirmation.setChecked(header_confirmed)
+                self.header_confirmation.blockSignals(False)
+            raw_mappings = state.get("mappings")
+            mapping_state = {
+                item.get("column_id"): item
+                for item in raw_mappings
+                if isinstance(item, dict) and isinstance(item.get("column_id"), str)
+            } if isinstance(raw_mappings, list) else {}
+            self._restore_interpretation_state(state, result, mapping_state)
+            self._refresh_ambiguous_mappings()
+            self._refresh_interpretation_state()
+            if mapping_state:
+                result = self.validate_mappings(approve_suggestions=True)
+            elif self._interpretation_source != "ai":
+                self._start_ai_interpretation()
             return result
-        header_confirmed = state.get("header_confirmed")
-        if isinstance(header_confirmed, bool):
-            self._header_confirmed = header_confirmed
-            self.header_confirmation.setChecked(header_confirmed)
-        raw_mappings = state.get("mappings")
-        mapping_state = {
-            item.get("column_id"): item
-            for item in raw_mappings
-            if isinstance(item, dict) and isinstance(item.get("column_id"), str)
-        } if isinstance(raw_mappings, list) else {}
+        finally:
+            self._restore_in_progress = False
+
+    def _restore_interpretation_state(self, state, result, mapping_state):
+        suggestions = list(self._mapping_suggestions)
+        if result.dataset is None:
+            return
         for row, column in enumerate(result.dataset.columns):
             item = mapping_state.get(column.id)
-            if item is None:
+            if item is None or row >= len(suggestions):
                 continue
-            self.mapping_table.cellWidget(row, 1).setText(
-                str(item.get("semantic_name", ""))
+            original = suggestions[row]
+            semantic_type = item.get("semantic_type")
+            role = item.get("role")
+            if semantic_type not in SEMANTIC_TYPES or role not in ROLES:
+                continue
+            confirmed = item.get("confirmed", False)
+            automatic = item.get(
+                "approved_automatically",
+                original.mapping.approved_automatically,
             )
-            self.mapping_table.cellWidget(row, 2).setCurrentText(
-                str(item.get("semantic_type", "unknown"))
+            decision_source = item.get(
+                "decision_source",
+                original.mapping.decision_source,
             )
-            self.mapping_table.cellWidget(row, 3).setCurrentText(
-                str(item.get("role", "ignore"))
+            if (
+                type(confirmed) is not bool
+                or type(automatic) is not bool
+                or decision_source not in {"user", "rules", "ai"}
+            ):
+                continue
+            evidence = self._restored_string_tuple(
+                item.get("evidence"),
+                original.mapping.evidence,
             )
-            self.mapping_table.cellWidget(row, 4).setText(
-                str(item.get("currency", ""))
+            warnings = self._restored_string_tuple(
+                item.get("warnings"),
+                original.mapping.warnings,
             )
-            self.mapping_table.cellWidget(row, 5).setChecked(
-                bool(item.get("confirmed", False))
+            ambiguities = self._restored_string_tuple(
+                item.get("ambiguities"),
+                original.mapping.ambiguities,
             )
-        self._refresh_ambiguous_mappings()
-        self._refresh_interpretation_state()
-        if mapping_state:
-            result = self.validate_mappings()
-        return result
+            related_ids = self._restored_string_tuple(
+                item.get("related_column_ids"),
+                original.mapping.related_column_ids,
+            )
+            interpretation = item.get(
+                "interpretation",
+                original.mapping.interpretation,
+            )
+            confidence = item.get("confidence", original.mapping.confidence)
+            if (
+                not isinstance(interpretation, str)
+                or confidence not in {"unknown", "low", "medium", "high", "baja", "media", "alta"}
+            ):
+                continue
+            semantic_name = item.get("semantic_name")
+            currency = item.get("currency")
+            if semantic_name is not None and not isinstance(semantic_name, str):
+                continue
+            if currency == "":
+                currency = None
+            if currency is not None and not isinstance(currency, str):
+                continue
+            mapping = replace(
+                original.mapping,
+                semantic_name=semantic_name,
+                semantic_type=semantic_type,
+                role=role,
+                confirmed_by_user=confirmed,
+                currency=currency,
+                approved_automatically=automatic,
+                decision_source=decision_source,
+                interpretation=interpretation,
+                evidence=evidence,
+                confidence=confidence,
+                warnings=warnings,
+                ambiguities=ambiguities,
+                related_column_ids=related_ids,
+            )
+            reason = "; ".join(ambiguities) or original.reason
+            suggestions[row] = replace(
+                original,
+                mapping=mapping,
+                requires_confirmation=not mapping.approved,
+                reason=reason,
+                interpretation=interpretation,
+                confidence=confidence,
+            )
+            self.mapping_table.cellWidget(row, 1).setText(semantic_name or "")
+            self.mapping_table.cellWidget(row, 2).setCurrentText(semantic_type)
+            self.mapping_table.cellWidget(row, 3).setCurrentText(role)
+            self.mapping_table.cellWidget(row, 4).setText(currency or "")
+            self.mapping_table.cellWidget(row, 5).setChecked(confirmed)
+        self._mapping_suggestions = tuple(suggestions)
+        self._build_ambiguous_controls()
+
+        summary = state.get("interpretation_summary")
+        source = state.get("interpretation_source")
+        if isinstance(summary, str) and summary.strip() and source in {"ai", "rules", "manual"}:
+            self._interpretation_summary = summary[:500]
+            self._interpretation_source = source
+        raw_warnings = state.get("interpretation_warnings")
+        if isinstance(raw_warnings, list) and all(
+            isinstance(item, str) and item.strip() for item in raw_warnings
+        ):
+            self._interpretation_warnings = tuple(raw_warnings[:20])
+        self._column_relationships = self._restore_relationships(
+            state.get("column_relationships"),
+            {column.id for column in result.dataset.columns},
+        )
+        self._show_interpretation_summary()
+
+    @staticmethod
+    def _restored_string_tuple(value, fallback):
+        if not isinstance(value, list) or any(
+            not isinstance(item, str) or not item.strip() for item in value
+        ):
+            return fallback
+        return tuple(value)
+
+    @staticmethod
+    def _restore_relationships(raw, known_column_ids):
+        if not isinstance(raw, list):
+            return ()
+        relationships = []
+        for item in raw[:100]:
+            if not isinstance(item, dict):
+                continue
+            source = item.get("source_column_id")
+            target = item.get("target_column_id")
+            meaning = item.get("meaning")
+            evidence = item.get("evidence")
+            confidence = item.get("confidence")
+            if (
+                not isinstance(source, str)
+                or not isinstance(target, str)
+                or source not in known_column_ids
+                or target not in known_column_ids
+                or source == target
+                or not isinstance(meaning, str)
+                or not meaning.strip()
+                or not isinstance(evidence, list)
+                or not evidence
+                or any(not isinstance(value, str) or not value.strip() for value in evidence)
+                or not isinstance(confidence, str)
+                or confidence not in {"low", "medium", "high"}
+            ):
+                continue
+            relationships.append(
+                ColumnRelationship(
+                    source,
+                    target,
+                    meaning,
+                    tuple(evidence),
+                    confidence,
+                )
+            )
+        return tuple(relationships)
 
     def _emit_draft_changed(self, *_):
         self.draft_changed.emit()

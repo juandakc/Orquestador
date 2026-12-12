@@ -102,6 +102,28 @@ class MappingValidatorTests(unittest.TestCase):
         self.assertFalse(result.valid)
         self.assertTrue(any("confirm" in error.lower() for error in result.errors))
 
+    def test_auto_approval_requires_evidence_and_no_open_ambiguities(self):
+        mappings = (
+            ColumnMapping(
+                "column_0001",
+                "payment_status",
+                "payment_status",
+                "dimension",
+                False,
+                approved_automatically=True,
+                decision_source="ai",
+                interpretation="Estado de pago",
+                evidence=("Encabezado y valores observados.",),
+                ambiguities=("Confirma el significado.",),
+            ),
+            ColumnMapping("column_0002", "amount", "number", "measure", True),
+        )
+
+        result = self.validator.validate(self.dataset, mappings)
+
+        self.assertFalse(result.valid)
+        self.assertTrue(any("dudas sin resolver" in error for error in result.errors))
+
     def test_ignored_columns_must_be_explicit_and_cannot_define_semantics(self):
         mappings = (
             ColumnMapping("column_0001", "payment_status", "payment_status", "dimension", True),
@@ -145,6 +167,62 @@ class SemanticMappingSuggesterTests(unittest.TestCase):
         self.assertIn("confirmar si es impuesto", iva.interpretation)
         self.assertIn("abreviada IVA", iva.reason)
         self.assertIsNone(iva.mapping.currency)
+
+    def test_empty_column_is_explicitly_ignored_without_losing_source_data(self):
+        dataset = Dataset(
+            source_name="vacio.csv",
+            source_format="csv",
+            source_sha256="c" * 64,
+            sheet_name="vacio",
+            header_row_number=1,
+            columns=(
+                DatasetColumn("column_0001", 1, "Notas", "Notas", True, False),
+            ),
+            rows=(DatasetRow(2, (None,), 1, False),),
+            warnings=(),
+        )
+
+        suggestion = SemanticMappingSuggester.suggest(
+            dataset,
+            DatasetProfiler().profile(dataset),
+        )[0]
+        validation = MappingValidator().validate(dataset, (suggestion.mapping,))
+
+        self.assertFalse(suggestion.requires_confirmation)
+        self.assertEqual(suggestion.mapping.role, "ignore")
+        self.assertTrue(suggestion.mapping.approved_automatically)
+        self.assertTrue(validation.valid)
+        self.assertEqual(dataset.rows[0].values, (None,))
+
+    def test_explicit_contact_headers_need_no_confirmation_for_mixed_phone_formats(self):
+        dataset = Dataset(
+            source_name="contactos.csv",
+            source_format="csv",
+            source_sha256="d" * 64,
+            sheet_name="contactos",
+            header_row_number=1,
+            columns=(
+                DatasetColumn("column_0001", 1, "Celular", "Celular", True, False),
+                DatasetColumn("column_0002", 2, "Teléfono", "Teléfono", True, False),
+            ),
+            rows=(
+                DatasetRow(2, ("555-ABC", "+56 9 8765 4321"), 2, False),
+                DatasetRow(3, ("Sin dato", "123456789"), 2, False),
+                DatasetRow(4, ("9.876.543", "(123) 456-7890"), 2, False),
+            ),
+            warnings=(),
+        )
+        profile = DatasetProfiler().profile(dataset)
+
+        suggestions = SemanticMappingSuggester.suggest(dataset, profile)
+
+        self.assertEqual(len(suggestions), 2)
+        for suggestion in suggestions:
+            with self.subTest(column=suggestion.mapping.semantic_name):
+                self.assertFalse(suggestion.requires_confirmation)
+                self.assertTrue(suggestion.mapping.approved_automatically)
+                self.assertEqual(suggestion.mapping.semantic_type, "identifier")
+                self.assertEqual(suggestion.mapping.role, "identifier")
 
 
 if __name__ == "__main__":

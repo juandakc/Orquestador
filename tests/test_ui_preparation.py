@@ -1,18 +1,36 @@
+import json
 import os
 import tempfile
 import unittest
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 import openpyxl
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QThreadPool
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QScrollArea
 
+from core.ai import AIDataInterpreter, AIGateway, ProviderResponse
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
+from core.platform.runtime_config import RuntimeConfig
 from ui.pages.preparation_dialog import PreparationDialog
+
+
+class FakeProvider:
+    provider_id = "ollama"
+    is_local = True
+
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def complete(self, call):
+        self.calls.append(call)
+        return ProviderResponse(self.response)
 
 
 class PreparationDialogTests(unittest.TestCase):
@@ -89,6 +107,126 @@ class PreparationDialogTests(unittest.TestCase):
         self.assertEqual(
             self.context.source_files.path_for(self.source_file).read_bytes(),
             source_bytes,
+        )
+
+    def test_phone_and_cellphone_columns_do_not_require_user_fields(self):
+        source = Path(self.temp_dir.name) / "contactos.csv"
+        source.write_text(
+            "Teléfono,Celular,Cliente\n"
+            "555-ABC,Sin dato,Ana\n"
+            "9.876.543,123456789,Luis\n",
+            encoding="utf-8",
+        )
+        self.source_file = self.context.source_files.register_source_file(
+            self.project.id,
+            source,
+        )
+        self.dialog.close()
+        self.dialog = PreparationDialog(
+            self.context.dataset_preparation,
+            self.context.source_files,
+            self.source_file,
+        )
+        self.addCleanup(self.dialog.close)
+
+        self.dialog.inspect_source()
+
+        mappings = self.dialog._collect_mappings(approve_suggestions=True)
+        self.assertEqual(len(self.dialog._ambiguous_controls), 0)
+        self.assertTrue(self.dialog.ambiguous_section.isHidden())
+        if not self.dialog._header_confirmed:
+            self.dialog.header_confirmation.setChecked(True)
+        self.assertTrue(self.dialog.can_continue)
+        self.assertEqual(
+            tuple((mapping.semantic_type, mapping.role) for mapping in mappings[:2]),
+            (("identifier", "identifier"), ("identifier", "identifier")),
+        )
+
+    def test_ai_interpretation_is_used_prepared_and_restored_from_draft(self):
+        settings = RuntimeConfig(ai_model="local-test-model")
+        response = {
+            "summary": "Se identificaron estados de pago e importes.",
+            "columns": [
+                {
+                    "column_id": "column_0001",
+                    "meaning": "Estado de pago",
+                    "semantic_name": "payment_status",
+                    "semantic_type": "payment_status",
+                    "role": "dimension",
+                    "currency": None,
+                    "evidence": ["El encabezado Estado de pago y la muestra Pagadas"],
+                    "confidence": "high",
+                    "warnings": [],
+                    "ambiguities": [],
+                    "related_column_ids": [],
+                },
+                {
+                    "column_id": "column_0002",
+                    "meaning": "Importe numérico",
+                    "semantic_name": "importe",
+                    "semantic_type": "number",
+                    "role": "measure",
+                    "currency": None,
+                    "evidence": ["El encabezado Importe y la muestra 150000"],
+                    "confidence": "high",
+                    "warnings": [],
+                    "ambiguities": [],
+                    "related_column_ids": [],
+                },
+            ],
+            "relationships": [],
+            "warnings": [],
+        }
+        provider = FakeProvider(json.dumps(response, ensure_ascii=False))
+        gateway = AIGateway(
+            {"ollama": provider},
+            settings_provider=lambda: settings,
+        )
+        self.dialog.ai_interpreter = AIDataInterpreter(
+            gateway,
+            lambda: settings,
+        )
+        completed = []
+        self.dialog.interpretation_finished.connect(completed.append)
+
+        self.dialog.inspect_source()
+        for _ in range(100):
+            if completed:
+                break
+            QTest.qWait(20)
+        self.assertTrue(QThreadPool.globalInstance().waitForDone(3000))
+        QApplication.processEvents()
+
+        self.assertEqual(len(provider.calls), 1)
+        self.assertEqual(self.dialog._interpretation_source, "ai")
+        self.assertTrue(self.dialog.can_continue)
+        result = self.dialog.confirm_interpretation()
+        self.assertTrue(result.ready_for_semantic_analysis)
+        self.assertEqual(
+            tuple(mapping.decision_source for mapping in result.column_mappings),
+            ("ai", "ai"),
+        )
+        self.assertTrue(
+            all(mapping.approved_automatically for mapping in result.column_mappings)
+        )
+        self.assertFalse(any(mapping.confirmed_by_user for mapping in result.column_mappings))
+
+        restored = PreparationDialog(
+            self.context.dataset_preparation,
+            self.context.source_files,
+            self.source_file,
+        )
+        self.addCleanup(restored.close)
+        restored_result = restored.restore_draft_state(self.dialog.draft_state())
+
+        self.assertTrue(
+            restored_result.ready_for_semantic_analysis,
+            f"{restored.status_label.text()} · {restored_result.mapping_validation}",
+        )
+        self.assertEqual(restored_result.interpretation_source, "ai")
+        self.assertEqual(
+            tuple(mapping.semantic_name for mapping in restored_result.column_mappings),
+            ("payment_status", "importe"),
         )
 
     def test_ambiguous_header_requires_confirmation_before_continue(self):
@@ -203,7 +341,7 @@ class PreparationDialogTests(unittest.TestCase):
         self.dialog.confirm_interpretation()
         self.assertTrue(self.dialog.preparation_result.ready_for_semantic_analysis)
 
-    def test_six_financial_and_contact_columns_require_individual_confirmation(self):
+    def test_six_financial_and_contact_columns_are_inferred_without_individual_fields(self):
         source = Path(self.temp_dir.name) / "facturas.xlsx"
         workbook = openpyxl.Workbook()
         sheet = workbook.active
@@ -227,16 +365,9 @@ class PreparationDialogTests(unittest.TestCase):
         original_bytes = self.context.source_files.path_for(self.source_file).read_bytes()
         self.dialog.inspect_source()
 
-        expected = ("Celular", "Neto", "IVA", "Total", "Pagado", "Por Pagar")
-        self.assertEqual(
-            tuple(
-                self.dialog.preparation_result.dataset.columns[control["row"]].display_label
-                for control in self.dialog._ambiguous_controls.values()
-            ),
-            expected,
-        )
-        self.assertEqual(len(self.dialog._ambiguous_controls), 6)
-        self.assertFalse(self.dialog.can_continue)
+        self.assertEqual(len(self.dialog._ambiguous_controls), 0)
+        self.assertTrue(self.dialog.can_continue)
+        self.assertTrue(self.dialog.ambiguous_section.isHidden())
         self.assertEqual(
             self.dialog.mapping_table.cellWidget(0, 3).currentText(),
             "identifier",
@@ -268,15 +399,12 @@ class PreparationDialogTests(unittest.TestCase):
             self.assertEqual(mapping.semantic_type, semantic_type)
             self.assertEqual(mapping.role, role)
             self.assertIsNone(mapping.currency)
-            controls = self.dialog._ambiguous_controls[mapping.column_id]
-            self.assertIn("Confianza", controls["proposal"].text())
-            self.assertFalse(controls["widget"].isHidden())
-            controls["confirmation"].setChecked(True)
 
         self.assertTrue(self.dialog.can_continue)
         result = self.dialog.confirm_interpretation()
         self.assertTrue(result.ready_for_semantic_analysis)
-        self.assertTrue(all(mapping.confirmed_by_user for mapping in result.column_mappings))
+        self.assertTrue(all(mapping.approved_automatically for mapping in result.column_mappings))
+        self.assertFalse(any(mapping.confirmed_by_user for mapping in result.column_mappings))
         self.assertEqual(
             self.context.source_files.path_for(self.source_file).read_bytes(),
             original_bytes,

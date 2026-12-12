@@ -3,10 +3,10 @@
 ## Scope
 
 `core/ai/` provides provider-neutral request and response contracts, a central
-gateway, and a local Ollama adapter. `ApplicationContext` composes the gateway
-with the persisted runtime configuration. This foundation does not add
-specialized agents, an agent orchestrator, external provider implementations,
-or external-consent UI in the desktop application.
+gateway, a local Ollama adapter, and the typed `AIDataInterpreter` and
+`AIAnalysisPlanner` services. `ApplicationContext` composes these services with
+the persisted runtime configuration. It does not activate the legacy agent
+runtime, register external providers, or provide an external-consent UI.
 
 The legacy agent implementations in `core/agent_runtime.py` and
 `core/agents.py` remain in the repository but are not instantiated by the
@@ -57,8 +57,38 @@ blocking Ollama HTTP transport cannot interrupt an in-flight generation; its
 socket timeout bounds that wait.
 
 The Gateway is not imported by analytics modules. Deterministic calculations,
-independent audit, and reportability are unchanged. Integration with agents and
-the desktop consent UI is a follow-up phase.
+independent audit, and reportability are unchanged. The desktop uses the
+interpreter and planner through the Gateway; the legacy agent runtime and
+external-consent UI are not part of this flow.
+
+## AI-assisted data interpretation
+
+The file-review stage uses `AIDataInterpreter` when an enabled local model is
+configured. The request contains column headers, deterministic profile
+metadata, and at most five bounded example values per column; it excludes the
+local path and source hash. Files with more than 100 columns are not sent for
+interpretation in one operation. The Gateway still enforces the request-size
+limit.
+
+The model must return a structured interpretation for every column, including
+meaning, semantic name, type, role, evidence, confidence, warnings,
+ambiguities, and related column IDs. Confidence is informational, not an
+automatic-approval threshold. Evidence must match a source header or observed
+sample. The deterministic preparation layer checks value/type compatibility,
+explicit currency evidence, the payment-status catalog, and known distinctions
+such as neto versus total and pagado versus por pagar. Unsupported or
+contradictory proposals remain unresolved for the user; no rows are removed or
+transformed by the interpreter.
+
+If interpretation is unavailable or rejected, the UI labels the deterministic
+rules-and-profile fallback and preserves existing preparation controls. A
+validated interpretation is saved with the preparation draft and passed to the
+existing deterministic analysis and audit flow. The model never performs
+financial calculations or approves an audit.
+
+Only the local Ollama provider is currently registered by the application.
+External providers remain unavailable; if one is introduced, the Gateway
+requires explicit authorization for each transfer and will not reuse consent.
 
 The result of the deep audit is maintained in
 [AI_GATEWAY_AUDIT.md](AI_GATEWAY_AUDIT.md). It records the active agent runtime
@@ -67,8 +97,8 @@ the audit.
 
 ## AI-assisted analysis planning
 
-The modern Analysis workspace now uses `AIAnalysisPlanner`, composed with the
-same `AIGateway` instance in `ApplicationContext`. The planner proposes a
+The Analysis workspace uses `AIAnalysisPlanner`, composed with the same
+`AIGateway` instance in `ApplicationContext`. The planner proposes a
 strictly typed `AIAnalysisPlan`; it does not calculate metrics, run filters,
 write reports, or change application data. A user must review and approve an
 executable proposal before it is converted to the existing `AnalysisRequest`

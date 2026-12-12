@@ -2,7 +2,12 @@
 
 from dataclasses import dataclass
 
-from core.ai import AIAnalysisPlanner, AIGateway, OllamaProvider
+from core.ai import (
+    AIAnalysisPlanner,
+    AIDataInterpreter,
+    AIGateway,
+    OllamaProvider,
+)
 from core.analytics.engine import AnalysisEngine
 from core.analytics.workflow import AnalysisWorkflow
 from core.business_intelligence.engine import BusinessIntelligenceEngine
@@ -10,7 +15,7 @@ from core.branding.service import BrandingService
 from core.reporting.generator import ReportGenerator
 from core.audit.engine import AuditEngine
 from core.ingestion.preparation import DatasetPreparationService, PreparationResult
-from core.ingestion.semantic_mapping import ColumnMapping
+from core.ingestion.semantic_mapping import ColumnMapping, ColumnRelationship
 
 from .backups import BackupService
 from .database import SQLiteDatabase
@@ -36,6 +41,7 @@ class ApplicationContext:
     ai_gateway: AIGateway
     ollama_provider: OllamaProvider
     ai_analysis_planner: AIAnalysisPlanner
+    ai_data_interpreter: AIDataInterpreter
     dataset_preparation: DatasetPreparationService
     analytics_engine: AnalysisEngine
     audit_engine: AuditEngine
@@ -69,6 +75,10 @@ class ApplicationContext:
             settings_provider=config_store.load,
         )
         ai_analysis_planner = AIAnalysisPlanner(ai_gateway)
+        ai_data_interpreter = AIDataInterpreter(
+            ai_gateway,
+            config_store.load,
+        )
         branding_service = BrandingService()
         report_generator = ReportGenerator(
             branding_service,
@@ -86,6 +96,7 @@ class ApplicationContext:
             ai_gateway=ai_gateway,
             ollama_provider=ollama_provider,
             ai_analysis_planner=ai_analysis_planner,
+            ai_data_interpreter=ai_data_interpreter,
             dataset_preparation=dataset_preparation,
             analytics_engine=analytics_engine,
             audit_engine=audit_engine,
@@ -104,6 +115,10 @@ class ApplicationContext:
         selected_sheet_name: str | None = None,
         header_row_number: int | None = None,
         column_mappings: tuple[ColumnMapping, ...] | None = None,
+        interpretation_summary: str | None = None,
+        interpretation_source: str | None = None,
+        interpretation_warnings: tuple[str, ...] = (),
+        column_relationships: tuple[ColumnRelationship, ...] = (),
     ) -> PreparationResult:
         """Prepara una copia administrada y verifica su SHA-256 registrado."""
         source_file = self.source_files.get_source_file(source_file_id)
@@ -113,6 +128,10 @@ class ApplicationContext:
             selected_sheet_name=selected_sheet_name,
             header_row_number=header_row_number,
             column_mappings=column_mappings,
+            interpretation_summary=interpretation_summary,
+            interpretation_source=interpretation_source,
+            interpretation_warnings=interpretation_warnings,
+            column_relationships=column_relationships,
             expected_sha256=source_file.sha256,
             source_display_name=source_file.original_name,
         )

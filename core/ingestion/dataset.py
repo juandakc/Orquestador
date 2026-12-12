@@ -93,6 +93,25 @@ class DatasetBuilder:
 
         data_rows = sheet.rows[header_index + 1 :]
         data_row_numbers = sheet.row_numbers[header_index + 1 :]
+        last_populated_index = next(
+            (
+                index
+                for index in range(len(data_rows) - 1, -1, -1)
+                if any(not self._is_empty(value) for value in data_rows[index])
+            ),
+            None,
+        )
+        trailing_blank_row_count = (
+            len(data_rows) - last_populated_index - 1
+            if last_populated_index is not None
+            else len(data_rows)
+        )
+        if last_populated_index is None:
+            data_rows = ()
+            data_row_numbers = ()
+        elif trailing_blank_row_count:
+            data_rows = data_rows[: last_populated_index + 1]
+            data_row_numbers = data_row_numbers[: last_populated_index + 1]
         column_count = max(
             len(header_values),
             max((len(row) for row in data_rows), default=0),
@@ -162,6 +181,13 @@ class DatasetBuilder:
         blank_rows = sum(row.is_blank for row in rows)
         if blank_rows:
             warnings.append(f"Se conservaron {blank_rows} fila(s) vacía(s) después del encabezado.")
+        if trailing_blank_row_count:
+            warnings.append(
+                f"El rango de datos se detectó automáticamente hasta la fila "
+                f"{data_row_numbers[-1] if data_row_numbers else header_row_number}; "
+                f"se encontraron {trailing_blank_row_count} fila(s) vacía(s) al final. "
+                "No se modificó el archivo original."
+            )
 
         return Dataset(
             source_name=workbook.source_name,

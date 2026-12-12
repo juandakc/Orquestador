@@ -18,8 +18,9 @@ se conserva sin cambios.
 ## Privacidad y cálculos
 
 - Ollama se consulta únicamente en `127.0.0.1`; no se usa un proveedor de IA en la nube.
-- El planificador local recibe los encabezados, los tipos de columna detectados y hasta dos filas
-  de muestra. El programa valida el plan y puede pedir una corrección antes de continuar.
+- El intérprete local recibe los encabezados, el perfil determinista y hasta cinco valores de
+  muestra por columna. El planificador posterior recibe solo metadatos y semánticas aprobadas,
+  no las filas fuente; el programa valida el plan antes de continuar.
 - En columnas numéricas, celdas vacías y marcadores formados solo por guiones o símbolos de moneda
   se interpretan como cero en memoria. El archivo de origen nunca se modifica; otros textos no
   numéricos no se convierten silenciosamente.
@@ -60,9 +61,15 @@ un `.xls` binario antiguo que el importador no puede abrir, guárdalo desde Exce
 ## AI Gateway
 
 La base modular del Gateway está descrita en [docs/AI_GATEWAY.md](docs/AI_GATEWAY.md).
-Se compone desde `ApplicationContext`, usa Ollama local y mantiene deshabilitados los proveedores
-externos por defecto. Esta fase todavía no migra el runtime de agentes existente ni añade controles
-de proveedores en la interfaz.
+La revisión del archivo utiliza `AIDataInterpreter` con el modelo local seleccionado: interpreta
+encabezados y muestras acotadas, y valida las propuestas con el perfilado, las reglas semánticas y
+los valores originales. Si una propuesta no está respaldada o contradice esas validaciones,
+Orquestador solicita confirmación; si la IA no está disponible, informa que usa reglas deterministas.
+El modelo no calcula importes ni modifica filas.
+
+La aplicación registra únicamente Ollama local. No se envían muestras a proveedores externos:
+además de requerir autorización explícita por operación en el Gateway, actualmente no hay proveedor
+externo registrado ni diálogo de consentimiento externo.
 
 ## Pruebas
 

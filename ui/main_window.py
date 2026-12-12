@@ -259,6 +259,7 @@ class MainWindow(QMainWindow):
                 self.context.source_files,
                 self.context.dataset_preparation,
                 self.context.projects,
+                ai_interpreter=self.context.ai_data_interpreter,
             ),
             "analysis": AnalysisPage(
                 self.context.analysis_workflow,
@@ -439,6 +440,7 @@ class MainWindow(QMainWindow):
             self.current_source_file,
             self.page_stack,
             embedded=True,
+            ai_interpreter=self.context.ai_data_interpreter,
         )
         page.preparation_completed.connect(self._on_preparation_completed)
         page.draft_changed.connect(self._schedule_draft_save)
@@ -831,7 +833,8 @@ class MainWindow(QMainWindow):
 
     def _on_analysis_completed(self, workflow_result):
         self.current_workflow_result = workflow_result
-        self.pages["reports"].set_workflow_result(workflow_result)
+        preparation = getattr(self.pages.get("analysis"), "preparation", None)
+        self.pages["reports"].set_workflow_result(workflow_result, preparation)
         if workflow_result is None:
             self.current_analysis_run_id = None
             self.workflow_status.setText("El análisis está pendiente.")

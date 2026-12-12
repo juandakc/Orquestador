@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -32,6 +33,8 @@ from core.business_intelligence.models import (
     InsightKind,
 )
 from core.branding.service import BrandProfile, BrandingService
+from core.ingestion.dataset import Dataset
+from core.ingestion.semantic_mapping import ColumnMapping, MappingValidator
 
 from .errors import (
     ReportApprovalRequiredError,
@@ -63,8 +66,11 @@ class ReportGenerator:
         title: str,
         report_type: str = "business_analysis",
         profile_id: str | None = None,
+        dataset: Dataset | None = None,
+        column_mappings: tuple[ColumnMapping, ...] = (),
     ) -> ReportPreview:
         self._validate_business_result(business_result)
+        self._validate_report_context(business_result, dataset, column_mappings)
         selected_format = self._format(report_format)
         safe_title = self._validate_title(title)
         selected_profile_id = profile_id or self.default_profile_id
@@ -85,7 +91,11 @@ class ReportGenerator:
             raise ReportGenerationError("La carpeta de vistas previas no puede ser un enlace simbólico.")
 
         preview_id = uuid4().hex
-        fingerprint = self._fingerprint(business_result)
+        fingerprint = self._fingerprint(
+            business_result,
+            dataset=dataset,
+            column_mappings=column_mappings,
+        )
         path = preview_dir / (
             f"{self._slug(safe_title)}_{business_result.source_sha256[:8]}_{preview_id}.{selected_format.value}"
         )
@@ -97,6 +107,8 @@ class ReportGenerator:
             safe_title,
             report_type,
             draft=True,
+            dataset=dataset,
+            column_mappings=column_mappings,
         )
         return ReportPreview(
             preview_id=preview_id,
@@ -118,12 +130,15 @@ class ReportGenerator:
         business_result: BusinessIntelligenceResult,
         *,
         approved: bool,
+        dataset: Dataset | None = None,
+        column_mappings: tuple[ColumnMapping, ...] = (),
     ) -> ReportArtifact:
         if approved is not True:
             raise ReportApprovalRequiredError(
                 "El informe no puede finalizarse sin aprobación explícita de la vista previa."
             )
         self._validate_business_result(business_result)
+        self._validate_report_context(business_result, dataset, column_mappings)
         if not isinstance(preview, ReportPreview) or not preview.draft:
             raise StaleReportPreviewError("La vista previa no es válida o ya fue finalizada.")
         if preview.path.is_symlink() or not preview.path.is_file():
@@ -136,7 +151,12 @@ class ReportGenerator:
             raise StaleReportPreviewError("La vista previa está fuera del espacio administrado de informes.")
         if (
             preview.source_sha256 != business_result.source_sha256
-            or preview.data_fingerprint != self._fingerprint(business_result)
+            or preview.data_fingerprint
+            != self._fingerprint(
+                business_result,
+                dataset=dataset,
+                column_mappings=column_mappings,
+            )
         ):
             raise StaleReportPreviewError(
                 "Los datos cambiaron después de generar la vista previa; debe generarse y aprobarse otra."
@@ -166,6 +186,8 @@ class ReportGenerator:
             preview.title,
             preview.report_type,
             draft=False,
+            dataset=dataset,
+            column_mappings=column_mappings,
         )
         return ReportArtifact(
             artifact_id=artifact_id,
@@ -192,6 +214,34 @@ class ReportGenerator:
             result.source_sha256,
         ):
             raise ReportGenerationError("El resultado BI no contiene una huella SHA-256 válida.")
+
+    @staticmethod
+    def _validate_report_context(
+        result: BusinessIntelligenceResult,
+        dataset: Dataset | None,
+        column_mappings: tuple[ColumnMapping, ...],
+    ) -> None:
+        if dataset is None:
+            if column_mappings:
+                raise ReportGenerationError(
+                    "No se pueden incluir mappings sin la fuente de datos correspondiente."
+                )
+            return
+        if not isinstance(dataset, Dataset) or dataset.source_sha256 != result.source_sha256:
+            raise ReportGenerationError(
+                "La fuente de datos no corresponde al resultado BI auditado."
+            )
+        if not isinstance(column_mappings, tuple) or any(
+            not isinstance(mapping, ColumnMapping) for mapping in column_mappings
+        ):
+            raise ReportGenerationError(
+                "Los mappings del informe no tienen un formato válido."
+            )
+        validation = MappingValidator().validate(dataset, column_mappings)
+        if not validation.valid:
+            raise ReportGenerationError(
+                "Los mappings del informe no coinciden con la fuente validada."
+            )
 
     @staticmethod
     def _format(report_format: ReportFormat) -> ReportFormat:
@@ -234,7 +284,13 @@ class ReportGenerator:
         return digest.hexdigest()
 
     @classmethod
-    def _fingerprint(cls, result: BusinessIntelligenceResult) -> str:
+    def _fingerprint(
+        cls,
+        result: BusinessIntelligenceResult,
+        *,
+        dataset: Dataset | None = None,
+        column_mappings: tuple[ColumnMapping, ...] = (),
+    ) -> str:
         payload = {
             "source_sha256": result.source_sha256,
             "audit_status": result.audit_status.value,
@@ -275,6 +331,38 @@ class ReportGenerator:
                 for item in result.insights
             ],
             "warnings": result.warnings,
+            "dataset": (
+                {
+                    "sheet_name": dataset.sheet_name,
+                    "header_row_number": dataset.header_row_number,
+                    "columns": [
+                        {
+                            "id": column.id,
+                            "label": column.display_label,
+                        }
+                        for column in dataset.columns
+                    ],
+                    "rows": [
+                        [
+                            row.source_row_number,
+                            [repr(value) for value in row.values],
+                        ]
+                        for row in dataset.rows
+                    ],
+                }
+                if dataset is not None
+                else None
+            ),
+            "column_mappings": [
+                [
+                    mapping.column_id,
+                    mapping.semantic_name,
+                    mapping.semantic_type,
+                    mapping.role,
+                    mapping.currency,
+                ]
+                for mapping in column_mappings
+            ],
         }
         serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
@@ -289,10 +377,20 @@ class ReportGenerator:
         report_type: str,
         *,
         draft: bool,
+        dataset: Dataset | None,
+        column_mappings: tuple[ColumnMapping, ...],
     ) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         if report_format is ReportFormat.XLSX:
-            self._render_excel(result, profile, path, title, draft)
+            self._render_excel(
+                result,
+                profile,
+                path,
+                title,
+                draft,
+                dataset=dataset,
+                column_mappings=column_mappings,
+            )
         elif report_format is ReportFormat.PDF:
             self._render_pdf(result, profile, path, title, draft)
         else:
@@ -305,12 +403,25 @@ class ReportGenerator:
         path: Path,
         title: str,
         draft: bool,
+        *,
+        dataset: Dataset | None,
+        column_mappings: tuple[ColumnMapping, ...],
     ) -> None:
         workbook = load_workbook(profile.excel_template_path)
-        for sheet_name in ("INFORME", "LIMITACIONES"):
+        report_sheets = (
+            "INFORME",
+            "LIMITACIONES",
+            "Resumen",
+            "Vendedores",
+            "Clientes",
+            "Cartera",
+            "Datos",
+            "Limitaciones",
+        )
+        for sheet_name in report_sheets:
             if sheet_name in workbook.sheetnames:
                 del workbook[sheet_name]
-        sheet = workbook.create_sheet("INFORME")
+        sheet = workbook.create_sheet("Resumen")
         sheet.sheet_view.showGridLines = False
         style = profile.default_style
         primary = style.primary_color
@@ -324,19 +435,18 @@ class ReportGenerator:
         logo.height = 64
         sheet.add_image(logo, "A1")
         sheet.merge_cells("D1:H1")
-        sheet["D1"] = title
+        self._set_literal_cell_value(sheet["D1"], title)
         sheet["D1"].font = Font(name=style.font_name, bold=True, size=style.title_size, color="FFFFFF")
         sheet["D1"].fill = PatternFill("solid", fgColor=primary)
         sheet["D1"].alignment = Alignment(vertical="center", wrap_text=True)
         sheet.merge_cells("D2:H2")
-        sheet["D2"] = profile.company_name
+        self._set_literal_cell_value(sheet["D2"], profile.company_name)
         sheet["D2"].font = Font(name=style.font_name, bold=True, size=style.heading_size, color=primary)
         sheet["D2"].alignment = Alignment(vertical="center")
         sheet.merge_cells("A4:H4")
-        sheet["A4"] = (
-            "BORRADOR - PENDIENTE DE APROBACIÓN"
-            if draft
-            else "INFORME APROBADO"
+        self._set_literal_cell_value(
+            sheet["A4"],
+            "BORRADOR - PENDIENTE DE APROBACIÓN" if draft else "INFORME APROBADO",
         )
         sheet["A4"].font = Font(name=style.font_name, bold=True, color=primary)
         sheet["A4"].fill = PatternFill("solid", fgColor=secondary)
@@ -350,8 +460,9 @@ class ReportGenerator:
             ("Filtros aplicados", self._filters_text(result)),
         )
         for row_number, (label, value) in enumerate(metadata, start=6):
-            sheet.cell(row_number, 1, label).font = Font(bold=True, color=primary)
-            sheet.cell(row_number, 2, str(value))
+            self._set_literal_cell_value(sheet.cell(row_number, 1), label)
+            sheet.cell(row_number, 1).font = Font(bold=True, color=primary)
+            self._set_literal_cell_value(sheet.cell(row_number, 2), str(value))
             sheet.merge_cells(start_row=row_number, start_column=2, end_row=row_number, end_column=8)
 
         header_row = 13
@@ -385,7 +496,8 @@ class ReportGenerator:
                 ", ".join(map(str, fact.source_row_numbers)),
             )
             for column, value in enumerate(values, start=1):
-                cell = sheet.cell(row_number, column, value)
+                cell = sheet.cell(row_number, column)
+                self._set_literal_cell_value(cell, value)
                 cell.border = border
                 cell.alignment = Alignment(vertical="top", wrap_text=True)
                 if column == 4 and value is not None:
@@ -412,7 +524,62 @@ class ReportGenerator:
         sheet.page_setup.fitToHeight = 0
         sheet.print_title_rows = f"1:{header_row}"
 
-        limitations = workbook.create_sheet("LIMITACIONES")
+        self._render_dimension_sheet(
+            workbook,
+            "Vendedores",
+            ("vendedor", "seller", "salesperson", "ejecutivo", "asesor", "comercial"),
+            result,
+            column_mappings,
+            primary,
+            secondary,
+            white_font,
+            border,
+            style.font_name,
+        )
+        self._render_dimension_sheet(
+            workbook,
+            "Clientes",
+            ("cliente", "customer", "client"),
+            result,
+            column_mappings,
+            primary,
+            secondary,
+            white_font,
+            border,
+            style.font_name,
+        )
+        self._render_dimension_sheet(
+            workbook,
+            "Cartera",
+            (
+                "cartera",
+                "saldo",
+                "deuda",
+                "estado pago",
+                "estado de pago",
+                "payment status",
+                "por pagar",
+                "vencimiento",
+            ),
+            result,
+            column_mappings,
+            primary,
+            secondary,
+            white_font,
+            border,
+            style.font_name,
+        )
+        self._render_source_data_sheet(
+            workbook,
+            dataset,
+            result,
+            primary,
+            secondary,
+            white_font,
+            border,
+        )
+
+        limitations = workbook.create_sheet("Limitaciones")
         limitations.sheet_view.showGridLines = False
         for column, label in enumerate(("Tipo", "Limitación o advertencia", "Evidencia"), start=1):
             cell = limitations.cell(1, column, label)
@@ -422,17 +589,230 @@ class ReportGenerator:
         limitation_items = [
             item for item in result.insights if item.kind is InsightKind.LIMITATION
         ]
-        for row_number, item in enumerate(limitation_items, start=2):
-            values = ("LIMITACIÓN", item.message or item.title, " | ".join(item.evidence))
+        limitation_rows = [
+            (
+                "ALCANCE DEL INFORME",
+                "Este libro presenta valores calculados por el análisis determinista auditado. "
+                "No recalcula automáticamente resultados al editar una fecha de corte o umbral.",
+                "Para incorporar esos parámetros, deben formar parte del análisis aprobado.",
+            ),
+        ]
+        if dataset is None:
+            limitation_rows.append(
+                (
+                    "FUENTE",
+                    "No se adjuntó el detalle de filas originales a este informe.",
+                    "La hoja Datos queda explicada, pero sin registros de origen.",
+                )
+            )
+        limitation_rows.extend(
+            (
+                "LIMITACIÓN",
+                item.message or item.title,
+                " | ".join(item.evidence),
+            )
+            for item in limitation_items
+        )
+        for row_number, values in enumerate(limitation_rows, start=2):
             for column, value in enumerate(values, start=1):
-                cell = limitations.cell(row_number, column, value)
+                cell = limitations.cell(row_number, column)
+                self._set_literal_cell_value(cell, value)
                 cell.border = border
                 cell.alignment = Alignment(vertical="top", wrap_text=True)
         limitations.column_dimensions["A"].width = 18
         limitations.column_dimensions["B"].width = 90
         limitations.column_dimensions["C"].width = 72
         limitations.freeze_panes = "A2"
+        workbook.active = workbook.sheetnames.index("Resumen")
         workbook.save(path)
+
+    @staticmethod
+    def _normalize_dimension(value: str) -> str:
+        normalized = unicodedata.normalize("NFKD", value.casefold())
+        normalized = "".join(char for char in normalized if not unicodedata.combining(char))
+        return " ".join(re.sub(r"[^a-z0-9]+", " ", normalized).split())
+
+    @staticmethod
+    def _set_literal_cell_value(cell, value) -> None:
+        cell.value = value
+        if isinstance(value, str):
+            cell.data_type = "s"
+
+    def _render_dimension_sheet(
+        self,
+        workbook,
+        sheet_name: str,
+        aliases: tuple[str, ...],
+        result: BusinessIntelligenceResult,
+        column_mappings: tuple[ColumnMapping, ...],
+        primary: str,
+        secondary: str,
+        white_font: Font,
+        border: Border,
+        font_name: str,
+    ) -> None:
+        sheet = workbook.create_sheet(sheet_name)
+        sheet.sheet_view.showGridLines = False
+        self._set_literal_cell_value(sheet["A1"], sheet_name)
+        sheet["A1"].font = Font(name=font_name, bold=True, size=16, color=primary)
+        sheet.merge_cells("A1:F1")
+        sheet["A2"] = "Desglose basado únicamente en dimensiones calculadas y auditadas."
+        sheet["A2"].alignment = Alignment(wrap_text=True)
+        sheet.merge_cells("A2:F2")
+
+        labels = {mapping.column_id: mapping.semantic_name or mapping.column_id for mapping in column_mappings}
+        normalized_aliases = tuple(self._normalize_dimension(alias) for alias in aliases)
+        dimension_ids = []
+        facts = [
+            insight
+            for insight in result.insights
+            if insight.kind is InsightKind.FACT and not insight.is_grand_total
+        ]
+        for fact in facts:
+            for column_id, _ in fact.dimensions:
+                if column_id not in dimension_ids:
+                    dimension_ids.append(column_id)
+        matching_id = next(
+            (
+                column_id
+                for column_id in dimension_ids
+                if any(
+                    alias in self._normalize_dimension(labels.get(column_id, column_id))
+                    for alias in normalized_aliases
+                )
+            ),
+            None,
+        )
+        if matching_id is None:
+            sheet["A4"] = (
+                "El análisis aprobado no calculó esta dimensión. "
+                "No se generan cifras inferidas."
+            )
+            sheet["A4"].alignment = Alignment(wrap_text=True)
+            sheet.column_dimensions["A"].width = 90
+            return
+
+        all_dimensions = [
+            column_id
+            for column_id in dimension_ids
+            if any(column_id == item_id for fact in facts for item_id, _ in fact.dimensions)
+        ]
+        metric_titles = list(dict.fromkeys(fact.title for fact in facts))
+        headers = [labels.get(column_id, column_id) for column_id in all_dimensions]
+        headers.extend(metric_titles)
+        headers.append("Filas fuente")
+        header_row = 4
+        for column, label in enumerate(headers, start=1):
+            cell = sheet.cell(header_row, column)
+            self._set_literal_cell_value(cell, label)
+            cell.fill = PatternFill("solid", fgColor=primary)
+            cell.font = white_font
+            cell.border = border
+            cell.alignment = Alignment(horizontal="center", wrap_text=True)
+
+        grouped = {}
+        for fact in facts:
+            dimensions = dict(fact.dimensions)
+            key = tuple((column_id, repr(dimensions.get(column_id))) for column_id in all_dimensions)
+            record = grouped.setdefault(
+                key,
+                {
+                    "dimensions": dimensions,
+                    "metrics": {},
+                    "source_rows": set(),
+                },
+            )
+            record["metrics"][fact.title] = fact.value
+            record["source_rows"].update(fact.source_row_numbers)
+
+        for row_number, key in enumerate(sorted(grouped), start=header_row + 1):
+            record = grouped[key]
+            values = [
+                record["dimensions"].get(column_id)
+                for column_id in all_dimensions
+            ]
+            values.extend(record["metrics"].get(metric) for metric in metric_titles)
+            values.append(len(record["source_rows"]))
+            for column, value in enumerate(values, start=1):
+                cell = sheet.cell(row_number, column)
+                self._set_literal_cell_value(cell, value)
+                cell.border = border
+                cell.alignment = Alignment(vertical="top", wrap_text=True)
+                if column > len(all_dimensions) and column <= len(all_dimensions) + len(metric_titles):
+                    if hasattr(value, "as_tuple"):
+                        cell.number_format = "#,##0.00"
+            for column in range(1, len(headers) + 1):
+                if row_number % 2 == 0:
+                    sheet.cell(row_number, column).fill = PatternFill("solid", fgColor=secondary)
+
+        sheet.freeze_panes = f"A{header_row + 1}"
+        sheet.auto_filter.ref = f"A{header_row}:{get_column_letter(len(headers))}{header_row + len(grouped)}"
+        for column in range(1, len(headers) + 1):
+            sheet.column_dimensions[get_column_letter(column)].width = 24
+
+    @staticmethod
+    def _render_source_data_sheet(
+        workbook,
+        dataset: Dataset | None,
+        result: BusinessIntelligenceResult,
+        primary: str,
+        secondary: str,
+        white_font: Font,
+        border: Border,
+    ) -> None:
+        sheet = workbook.create_sheet("Datos")
+        sheet.sheet_view.showGridLines = False
+        ReportGenerator._set_literal_cell_value(
+            sheet["A1"],
+            "Datos originales usados en la preparación",
+        )
+        sheet["A1"].font = Font(bold=True, size=14, color=primary)
+        if dataset is None:
+            sheet["A3"] = "No se adjuntó el dataset preparado a este informe."
+            sheet["A3"].alignment = Alignment(wrap_text=True)
+            sheet.column_dimensions["A"].width = 72
+            return
+
+        sheet["A2"] = f"Hoja de origen: {dataset.sheet_name} · Valores sin modificar"
+        headers = ["Fila origen"] + [
+            column.display_label for column in dataset.columns
+        ] + ["Presencia en resultado auditado"]
+        header_row = 4
+        for column, label in enumerate(headers, start=1):
+            cell = sheet.cell(header_row, column)
+            ReportGenerator._set_literal_cell_value(cell, label)
+            cell.fill = PatternFill("solid", fgColor=primary)
+            cell.font = white_font
+            cell.border = border
+            cell.alignment = Alignment(horizontal="center", wrap_text=True)
+
+        included_rows = {
+            row_number
+            for insight in result.insights
+            if insight.kind is InsightKind.FACT and not insight.is_grand_total
+            for row_number in insight.source_row_numbers
+        }
+        for row_number, row in enumerate(dataset.rows, start=header_row + 1):
+            values = [row.source_row_number, *row.values]
+            values.append(
+                "Incluida"
+                if row.source_row_number in included_rows
+                else "No reportada como incluida"
+            )
+            for column, value in enumerate(values, start=1):
+                cell = sheet.cell(row_number, column)
+                ReportGenerator._set_literal_cell_value(cell, value)
+                cell.border = border
+                cell.alignment = Alignment(vertical="top", wrap_text=True)
+                if row_number % 2 == 0:
+                    cell.fill = PatternFill("solid", fgColor=secondary)
+        sheet.freeze_panes = f"A{header_row + 1}"
+        sheet.auto_filter.ref = (
+            f"A{header_row}:{get_column_letter(len(headers))}{header_row + len(dataset.rows)}"
+        )
+        sheet.column_dimensions["A"].width = 14
+        for column in range(2, len(headers) + 1):
+            sheet.column_dimensions[get_column_letter(column)].width = 22
 
     def _render_pdf(
         self,

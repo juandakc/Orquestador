@@ -72,6 +72,7 @@ class AuditInputValidator:
             or not isinstance(mapping.semantic_type, str)
             or not isinstance(mapping.role, str)
             or type(mapping.confirmed_by_user) is not bool
+            or type(mapping.approved_automatically) is not bool
             for mapping in mappings
         ):
             findings.append(AuditFinding(

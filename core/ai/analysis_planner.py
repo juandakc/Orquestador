@@ -221,7 +221,7 @@ class AIAnalysisPlanner:
             and preparation.mapping_validation is not None
             and preparation.mapping_validation.valid
             and bool(preparation.column_mappings)
-            and all(mapping.confirmed_by_user for mapping in preparation.column_mappings)
+            and all(mapping.approved for mapping in preparation.column_mappings)
         )
 
     @staticmethod

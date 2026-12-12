@@ -8,6 +8,7 @@ from .analysis_planner import (
     PeriodProposal,
     VisualizationProposal,
 )
+from .data_interpreter import AIDataInterpretation, AIDataInterpreter
 from .contracts import (
     AIMessage,
     AIProvider,
@@ -43,6 +44,8 @@ from .ollama import OllamaProvider
 __all__ = [
     "AIAnalysisPlan",
     "AIAnalysisPlanner",
+    "AIDataInterpretation",
+    "AIDataInterpreter",
     "AIExternalAuthorizationError",
     "AIGateway",
     "AIGatewayError",

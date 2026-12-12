@@ -8,7 +8,9 @@ La creación y selección de proyectos quedan como detalles internos de persiste
 1. Cargar archivo: seleccionar o arrastrar un archivo admitido.
 2. Revisar archivo: comprobar la hoja recomendada y una vista previa real. La fila de encabezado
    y los mappings se proponen automáticamente; se pide confirmación solo cuando la detección es
-   ambigua. Las opciones de perfilado, calidad y mappings quedan disponibles en «Opciones avanzadas».
+   ambigua. El rango de filas se detecta hasta el último registro con contenido; las filas vacías
+   intermedias se conservan y las vacías finales se señalan, sin modificar el archivo fuente.
+   Las opciones de perfilado, calidad y mappings quedan disponibles en «Opciones avanzadas».
 3. Preparar datos: validar los mappings confirmados y revisar el estado de calidad antes del análisis.
 4. Definir análisis: describir la necesidad en lenguaje natural o usar el análisis manual avanzado.
 5. Revisar plan: revisar indicadores, dimensiones, filtros, comparaciones, visualizaciones y supuestos.
