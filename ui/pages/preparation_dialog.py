@@ -454,7 +454,7 @@ class PreparationDialog(QDialog):
                 self.quality_list.addItem(f"Error: {error}")
             for warning in validation.warnings:
                 self.quality_list.addItem(f"Advertencia: {warning}")
-        if self.preparation_result.status is PreparationStatus.READY_FOR_SEMANTIC_ANALYSIS:
+        if self.preparation_result.ready_for_semantic_analysis:
             self.status_label.setText(
                 "Columnas confirmadas. Ya puedes continuar."
             )
