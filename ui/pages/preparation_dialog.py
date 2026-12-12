@@ -160,9 +160,15 @@ class PreparationDialog(QDialog):
         self.build_button.clicked.connect(self.build_dataset)
         self.validate_button.clicked.connect(self.validate_mappings)
         self.close_button.clicked.connect(self._request_back)
-        self.sheet_combo.currentIndexChanged.connect(self.state_changed.emit)
-        self.header_row_spin.valueChanged.connect(self.state_changed.emit)
-        self.confirm_all_checkbox.toggled.connect(self.state_changed.emit)
+        self.sheet_combo.currentIndexChanged.connect(
+            lambda *_: self.state_changed.emit()
+        )
+        self.header_row_spin.valueChanged.connect(
+            lambda *_: self.state_changed.emit()
+        )
+        self.confirm_all_checkbox.toggled.connect(
+            lambda *_: self.state_changed.emit()
+        )
         self.inspect_source()
 
     def _request_back(self):
