@@ -162,6 +162,8 @@ class ReportsPage(QWidget):
     def set_workflow_result(self, workflow_result):
         """Recibe el último resultado del análisis; cualquier nueva ejecución invalida lo previo."""
         self.workflow_result = workflow_result
+        self.title_input.setEnabled(True)
+        self.format_combo.setEnabled(True)
         self.business_result = None
         self.preview = None
         self.preview_opened = False
@@ -389,6 +391,8 @@ class ReportsPage(QWidget):
             return None
 
         self.artifact = artifact
+        self.title_input.setEnabled(False)
+        self.format_combo.setEnabled(False)
         self.preview = None
         self.approval_check.setEnabled(False)
         self.approval_check.setChecked(False)
