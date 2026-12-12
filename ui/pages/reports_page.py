@@ -279,6 +279,7 @@ class ReportsPage(QWidget):
         self.open_preview_button.setEnabled(False)
         self.approval_check.setChecked(False)
         self.approval_check.setEnabled(False)
+        self.approval_check.hide()
         self.finalize_button.setEnabled(False)
         self.artifact = None
         self.artifact_label.clear()
@@ -391,6 +392,7 @@ class ReportsPage(QWidget):
         self.preview = None
         self.approval_check.setEnabled(False)
         self.approval_check.setChecked(False)
+        self.approval_check.hide()
         self.finalize_button.setEnabled(False)
         self.open_preview_button.setEnabled(False)
         self.open_artifact_button.setEnabled(True)
