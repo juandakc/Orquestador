@@ -102,9 +102,10 @@ class UploadFirstWorkflowTests(unittest.TestCase):
         self.assertFalse(page.preparation_dialog.isWindow())
         self.assertFalse(page.preparation_dialog.isHidden())
         self.assertTrue(page.upload_surface.isHidden())
-        self.assertFalse(self.window.continue_button.isHidden())\n        self.assertEqual(self.window.continue_button.text(), "Generar vista previa")
+        self.assertFalse(self.window.continue_button.isHidden())
+        self.assertEqual(self.window.continue_button.text(), "Generar vista previa")
         self.assertEqual(self.window.workflow_progress.value(), 2)
-        self.assertEqual(self.window.page_title.text(), "Revisar información")
+        self.assertEqual(self.window.page_title.text(), "Revisar estructura")
         self.assertTrue(self.window.back_button.isEnabled())
 
         page.preparation_dialog._request_back()
@@ -113,7 +114,7 @@ class UploadFirstWorkflowTests(unittest.TestCase):
         self.assertTrue(self.window.continue_button.isVisible() or not self.window.continue_button.isHidden())
         self.assertTrue(self.window.continue_button.isEnabled())
         self.assertEqual(self.window.workflow_progress.value(), 1)
-        self.assertEqual(self.window.page_title.text(), "Cargar información")
+        self.assertEqual(self.window.page_title.text(), "Cargar archivo")
 
     def test_confirming_inline_review_advances_to_analysis(self):
         source = Path(self.temp_dir.name) / "Cartera.csv"
