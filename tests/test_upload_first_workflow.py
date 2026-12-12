@@ -29,6 +29,7 @@ class UploadFirstWorkflowTests(unittest.TestCase):
     def test_application_starts_on_file_upload_without_project_form(self):
         self.assertEqual(self.window.current_page, "data")
         self.assertEqual(self.window.page_title.text(), "Cargar archivo")
+        self.assertEqual(self.window.workspace_identity.text(), "ORQUESTADOR")
         self.assertEqual(self.window.workflow_progress.maximum(), 7)
         self.assertEqual(self.window.workflow_progress.value(), 1)
         self.assertIsNone(self.window.current_project)
