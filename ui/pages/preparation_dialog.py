@@ -53,6 +53,8 @@ class PreparationDialog(QDialog):
 
     preparation_ready = Signal(object)
     back_requested = Signal()
+    stage_changed = Signal(int)
+    state_changed = Signal()
 
     def __init__(self, preparation_service, source_file_service, source_file, parent=None):
         super().__init__(parent)
@@ -62,6 +64,7 @@ class PreparationDialog(QDialog):
         self.preparation_result = None
         self._sheet_metadata = {}
         self._preview_matches_selection = False
+        self.review_stage = 1
 
         self.setWindowTitle(f"Preparar datos · {source_file.original_name}")
         self.setMinimumSize(760, 560)
@@ -121,6 +124,7 @@ class PreparationDialog(QDialog):
         layout.addWidget(self.inspect_button)
 
         selection = QWidget()
+        self.selection_panel = selection
         selection_layout = QFormLayout(selection)
         selection_layout.addRow("Hoja", self.sheet_combo)
         selection_layout.addRow("Fila sugerida", self.header_row_spin)
@@ -128,12 +132,15 @@ class PreparationDialog(QDialog):
         selection_layout.addRow("", self.build_button)
         layout.addWidget(selection)
 
-        layout.addWidget(QLabel("Vista previa y calidad"))
+        self.preview_heading = QLabel("Vista previa y calidad")
+        self.mapping_heading = QLabel("Confirmar significado de las columnas")
+        layout.addWidget(self.preview_heading)
         layout.addWidget(self.profile_label)
         layout.addWidget(self.quality_list, 1)
-        layout.addWidget(QLabel("Confirmar columnas"))
+        layout.addWidget(self.mapping_heading)
         layout.addWidget(self.mapping_table, 2)
         layout.addWidget(self.confirm_all_checkbox)
+        self._set_review_stage(1)
 
         self.scroll_area.setWidget(content)
         outer_layout.addWidget(self.scroll_area, 1)
@@ -143,6 +150,9 @@ class PreparationDialog(QDialog):
         actions.addStretch(1)
         actions.addWidget(self.close_button)
         outer_layout.addLayout(actions)
+        self.validate_button.hide()
+        self.close_button.hide()
+        self.build_button.hide()
 
         self.inspect_button.clicked.connect(self.inspect_source)
         self.sheet_combo.currentIndexChanged.connect(self._on_sheet_changed)
@@ -150,15 +160,60 @@ class PreparationDialog(QDialog):
         self.build_button.clicked.connect(self.build_dataset)
         self.validate_button.clicked.connect(self.validate_mappings)
         self.close_button.clicked.connect(self._request_back)
+        self.sheet_combo.currentIndexChanged.connect(self.state_changed.emit)
+        self.header_row_spin.valueChanged.connect(self.state_changed.emit)
+        self.confirm_all_checkbox.toggled.connect(self.state_changed.emit)
         self.inspect_source()
 
     def _request_back(self):
         self.hide()
         self.back_requested.emit()
 
+    @property
+    def can_build_dataset(self):
+        return (
+            self.review_stage == 1
+            and self.sheet_combo.currentData() is not None
+            and self.header_row_spin.value() >= 1
+            and self.build_button.isEnabled()
+        )
+
+    @property
+    def can_validate_mappings(self):
+        return (
+            self.review_stage == 2
+            and self._preview_matches_selection
+            and self.preparation_result is not None
+            and self.preparation_result.dataset is not None
+            and self.confirm_all_checkbox.isEnabled()
+            and self.confirm_all_checkbox.isChecked()
+        )
+
+    def _set_review_stage(self, stage):
+        self.review_stage = stage
+        structure_visible = stage == 1
+        self.selection_panel.setVisible(structure_visible)
+        self.build_button.hide()
+        self.preview_heading.setVisible(not structure_visible)
+        self.profile_label.setVisible(not structure_visible)
+        self.quality_list.setVisible(not structure_visible)
+        self.mapping_heading.setVisible(not structure_visible)
+        self.mapping_table.setVisible(not structure_visible)
+        self.confirm_all_checkbox.setVisible(not structure_visible)
+        self.state_changed.emit()
+        self.stage_changed.emit(stage)
+
+    def return_to_structure_review(self):
+        if self.review_stage == 2:
+            self._set_review_stage(1)
+            self.status_label.setText(
+                "Revisa nuevamente la hoja y la fila de encabezado antes de continuar."
+            )
+
     def inspect_source(self):
         """Lee la fuente administrada y muestra hojas/candidatos sin elegirlos."""
         self._preview_matches_selection = False
+        self._set_review_stage(1)
         self.validate_button.setEnabled(False)
         self.confirm_all_checkbox.setChecked(False)
         self.confirm_all_checkbox.setEnabled(False)
@@ -295,6 +350,7 @@ class PreparationDialog(QDialog):
         self._show_quality_findings()
         self._build_mapping_table()
         self._preview_matches_selection = True
+        self._set_review_stage(2)
         self.confirm_all_checkbox.setChecked(False)
         self.confirm_all_checkbox.setEnabled(True)
         self.validate_button.setEnabled(True)
