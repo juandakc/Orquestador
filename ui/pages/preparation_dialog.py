@@ -2,7 +2,7 @@
 
 import re
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -28,23 +28,31 @@ from ui.table_style import configure_data_table
 from ui.error_messages import safe_error_message
 
 
-SEMANTIC_TYPES = (
-    "text",
-    "number",
-    "date",
-    "datetime",
-    "currency",
-    "percentage",
-    "boolean",
-    "identifier",
-    "payment_status",
-    "unknown",
+SEMANTIC_TYPE_OPTIONS = (
+    ("Texto", "text"),
+    ("Número", "number"),
+    ("Fecha", "date"),
+    ("Fecha y hora", "datetime"),
+    ("Moneda", "currency"),
+    ("Porcentaje", "percentage"),
+    ("Sí / No", "boolean"),
+    ("Identificador", "identifier"),
+    ("Estado de pago", "payment_status"),
+    ("Sin definir", "unknown"),
 )
-ROLES = ("dimension", "measure", "identifier", "ignore")
+ROLE_OPTIONS = (
+    ("Categoría", "dimension"),
+    ("Valor", "measure"),
+    ("Identificador", "identifier"),
+    ("No usar", "ignore"),
+)
 
 
 class PreparationDialog(QDialog):
-    """Permite confirmar hoja, encabezado y semántica sin alterar la fuente."""
+    """Panel embebible para confirmar hoja, encabezado y semántica."""
+
+    preparation_ready = Signal(object)
+    back_requested = Signal()
 
     def __init__(self, preparation_service, source_file_service, source_file, parent=None):
         super().__init__(parent)
@@ -53,6 +61,7 @@ class PreparationDialog(QDialog):
         self.source_file = source_file
         self.preparation_result = None
         self._sheet_metadata = {}
+        self._preview_matches_selection = False
 
         self.setWindowTitle(f"Preparar datos · {source_file.original_name}")
         self.setMinimumSize(760, 560)
@@ -73,9 +82,10 @@ class PreparationDialog(QDialog):
         layout = QVBoxLayout(content)
         layout.setSpacing(12)
 
-        self.status_label = QLabel("Inspecciona el archivo para revisar sus hojas.")
+        self.status_label = QLabel("Revisando el archivo...")
         self.status_label.setWordWrap(True)
         self.inspect_button = QPushButton("Inspeccionar archivo")
+        self.inspect_button.hide()
         self.inspect_button.setObjectName("primaryButton")
         self.sheet_combo = QComboBox()
         self.sheet_combo.setPlaceholderText("Selecciona una hoja")
@@ -83,41 +93,41 @@ class PreparationDialog(QDialog):
         self.header_row_spin.setRange(0, 1)
         self.header_row_spin.setValue(0)
         self.header_hint_label = QLabel(
-            "La fila de encabezado debe seleccionarse explícitamente."
+            "Revisa la fila sugerida antes de generar la vista previa."
         )
         self.header_hint_label.setWordWrap(True)
-        self.build_button = QPushButton("Construir dataset")
+        self.build_button = QPushButton("Vista previa")
         self.build_button.setEnabled(False)
-        self.profile_label = QLabel("Todavía no se ha construido un dataset.")
+        self.profile_label = QLabel("Aún no hay una vista previa.")
         self.profile_label.setWordWrap(True)
         self.quality_list = QListWidget()
         self.mapping_table = QTableWidget(0, 6)
         configure_data_table(self.mapping_table)
         self.mapping_table.setHorizontalHeaderLabels(
-            ("Columna fuente", "Nombre semántico", "Tipo", "Rol", "Moneda ISO", "Confirmar")
+            ("Columna", "Nombre en el análisis", "Tipo de dato", "Uso", "Moneda", "Confirmar")
         )
         self.mapping_table.horizontalHeader().setStretchLastSection(True)
-        self.validate_button = QPushButton("Confirmar mappings")
+        self.validate_button = QPushButton("Confirmar y continuar")
         self.validate_button.setObjectName("primaryButton")
         self.validate_button.setEnabled(False)
-        self.close_button = QPushButton("Cerrar")
+        self.close_button = QPushButton("Volver")
 
-        layout.addWidget(QLabel("1. Inspección de la fuente"))
+        layout.addWidget(QLabel("Revisar archivo"))
         layout.addWidget(self.status_label)
         layout.addWidget(self.inspect_button)
 
         selection = QWidget()
         selection_layout = QFormLayout(selection)
         selection_layout.addRow("Hoja", self.sheet_combo)
-        selection_layout.addRow("Fila de encabezado", self.header_row_spin)
+        selection_layout.addRow("Fila sugerida", self.header_row_spin)
         selection_layout.addRow("", self.header_hint_label)
         selection_layout.addRow("", self.build_button)
         layout.addWidget(selection)
 
-        layout.addWidget(QLabel("2. Perfil y calidad"))
+        layout.addWidget(QLabel("Vista previa y calidad"))
         layout.addWidget(self.profile_label)
         layout.addWidget(self.quality_list, 1)
-        layout.addWidget(QLabel("3. Significado de las columnas"))
+        layout.addWidget(QLabel("Confirmar columnas"))
         layout.addWidget(self.mapping_table, 2)
 
         self.scroll_area.setWidget(content)
@@ -131,12 +141,20 @@ class PreparationDialog(QDialog):
 
         self.inspect_button.clicked.connect(self.inspect_source)
         self.sheet_combo.currentIndexChanged.connect(self._on_sheet_changed)
+        self.header_row_spin.valueChanged.connect(self._on_header_changed)
         self.build_button.clicked.connect(self.build_dataset)
         self.validate_button.clicked.connect(self.validate_mappings)
-        self.close_button.clicked.connect(self.accept)
+        self.close_button.clicked.connect(self._request_back)
+        self.inspect_source()
+
+    def _request_back(self):
+        self.hide()
+        self.back_requested.emit()
 
     def inspect_source(self):
         """Lee la fuente administrada y muestra hojas/candidatos sin elegirlos."""
+        self._preview_matches_selection = False
+        self.validate_button.setEnabled(False)
         try:
             path = self.source_file_service.path_for(self.source_file)
             self.preparation_result = self.preparation_service.prepare(
@@ -163,9 +181,13 @@ class PreparationDialog(QDialog):
                 f"{sheet.name} · {sheet.row_count} filas · {sheet.column_count} columnas",
                 sheet.name,
             )
-        self.sheet_combo.setCurrentIndex(-1)
+        self.sheet_combo.setCurrentIndex(
+            0 if len(self.preparation_result.sheets) == 1 else -1
+        )
         self.sheet_combo.blockSignals(False)
-        self.header_row_spin.setValue(0)
+        self.header_row_spin.setValue(1)
+        if len(self.preparation_result.sheets) == 1:
+            self._on_sheet_changed(0)
         self.header_row_spin.setMaximum(
             max((sheet.row_count for sheet in self.preparation_result.sheets), default=1)
         )
@@ -180,10 +202,20 @@ class PreparationDialog(QDialog):
         )
         return self.preparation_result
 
+    def _on_header_changed(self, value):
+        self._preview_matches_selection = False
+        self.validate_button.setEnabled(False)
+        self.mapping_table.setRowCount(0)
+        self.profile_label.setText("Genera de nuevo la vista previa para revisar estas columnas.")
+
     def _on_sheet_changed(self, index):
+        self._preview_matches_selection = False
+        self.validate_button.setEnabled(False)
+        self.mapping_table.setRowCount(0)
+        self.profile_label.setText("Genera la vista previa de la hoja seleccionada.")
         sheet_name = self.sheet_combo.itemData(index) if index >= 0 else None
         sheet = self._sheet_metadata.get(sheet_name)
-        self.header_row_spin.setValue(0)
+        self.header_row_spin.setValue(1)
         if sheet is None:
             self.header_hint_label.setText(
                 "La fila de encabezado debe seleccionarse explícitamente."
@@ -193,6 +225,8 @@ class PreparationDialog(QDialog):
 
         self.header_row_spin.setMaximum(max(sheet.row_count, 1))
         detection = sheet.header_detection
+        if detection.candidates:
+            self.header_row_spin.setValue(detection.candidates[0].row_number)
         candidates = ", ".join(
             f"fila {candidate.row_number} (puntuación {candidate.score:.2f})"
             for candidate in detection.candidates[:5]
@@ -210,10 +244,10 @@ class PreparationDialog(QDialog):
         sheet_name = self.sheet_combo.currentData()
         header_row = self.header_row_spin.value()
         if not sheet_name:
-            self.status_label.setText("Selecciona explícitamente una hoja.")
+            self.status_label.setText("Selecciona la hoja que contiene la información.")
             return None
         if header_row < 1:
-            self.status_label.setText("Indica una fila de encabezado mayor que cero.")
+            self.status_label.setText("Indica la fila donde comienzan los encabezados.")
             return None
 
         try:
@@ -227,7 +261,7 @@ class PreparationDialog(QDialog):
             )
         except (OSError, ValueError) as exc:
             self.status_label.setText(
-                "No se pudo construir el dataset: "
+                "No se pudo generar la vista previa: "
                 + safe_error_message(
                     exc,
                     "Verifica la disponibilidad del archivo y vuelve a intentarlo.",
@@ -237,7 +271,7 @@ class PreparationDialog(QDialog):
 
         if self.preparation_result.dataset is None:
             self.status_label.setText(
-                "No se construyó el dataset. Revisa la hoja y la fila seleccionadas."
+                "No se pudo generar la vista previa. Revisa la hoja y la fila seleccionadas."
             )
             return self.preparation_result
 
@@ -249,9 +283,10 @@ class PreparationDialog(QDialog):
         )
         self._show_quality_findings()
         self._build_mapping_table()
+        self._preview_matches_selection = True
         self.validate_button.setEnabled(True)
         self.status_label.setText(
-            "Dataset construido. Revisa el perfil y asigna el significado de cada columna."
+            "Vista previa lista. Revisa las columnas y confirma cómo deben interpretarse."
         )
         return self.preparation_result
 
@@ -305,15 +340,20 @@ class PreparationDialog(QDialog):
             self.mapping_table.setCellWidget(row, 1, name_input)
 
             type_combo = QComboBox()
-            type_combo.addItems(SEMANTIC_TYPES)
-            type_combo.setCurrentText(self._suggest_type(profile.dominant_type))
+            for label, value in SEMANTIC_TYPE_OPTIONS:
+                type_combo.addItem(label, value)
+            type_combo.setCurrentIndex(
+                type_combo.findData(self._suggest_type(profile.dominant_type))
+            )
             self.mapping_table.setCellWidget(row, 2, type_combo)
 
             role_combo = QComboBox()
-            role_combo.addItems(ROLES)
-            role_combo.setCurrentText(
+            for label, value in ROLE_OPTIONS:
+                role_combo.addItem(label, value)
+            suggested_role = (
                 "measure" if profile.dominant_type == "numeric" else "dimension"
             )
+            role_combo.setCurrentIndex(role_combo.findData(suggested_role))
             self.mapping_table.setCellWidget(row, 3, role_combo)
             self.mapping_table.setCellWidget(row, 4, QLineEdit())
             self.mapping_table.setCellWidget(row, 5, QCheckBox("Confirmo"))
@@ -321,8 +361,12 @@ class PreparationDialog(QDialog):
 
     def validate_mappings(self):
         """Valida mappings únicamente cuando cada decisión fue confirmada."""
-        if self.preparation_result is None or self.preparation_result.dataset is None:
-            self.status_label.setText("Primero debes construir el dataset.")
+        if (
+            not self._preview_matches_selection
+            or self.preparation_result is None
+            or self.preparation_result.dataset is None
+        ):
+            self.status_label.setText("Genera de nuevo la vista previa después de cambiar la hoja o el encabezado.")
             return None
 
         mappings = []
@@ -332,8 +376,8 @@ class PreparationDialog(QDialog):
             role_combo = self.mapping_table.cellWidget(row, 3)
             currency_input = self.mapping_table.cellWidget(row, 4)
             confirmation = self.mapping_table.cellWidget(row, 5)
-            role = role_combo.currentText()
-            semantic_type = type_combo.currentText()
+            role = role_combo.currentData()
+            semantic_type = type_combo.currentData()
             semantic_name = None if role == "ignore" else name_input.text().strip()
             if role == "ignore":
                 semantic_type = "unknown"
@@ -363,7 +407,7 @@ class PreparationDialog(QDialog):
             )
         except (OSError, ValueError) as exc:
             self.status_label.setText(
-                "No se pudieron validar los mappings: "
+                "No se pudieron confirmar las columnas: "
                 + safe_error_message(
                     exc,
                     "Revisa las asignaciones de columnas e inténtalo nuevamente.",
@@ -380,10 +424,11 @@ class PreparationDialog(QDialog):
                 self.quality_list.addItem(f"Advertencia: {warning}")
         if self.preparation_result.status is PreparationStatus.READY_FOR_SEMANTIC_ANALYSIS:
             self.status_label.setText(
-                "Preparación completada. Los mappings fueron confirmados y validados."
+                "Columnas confirmadas. Ya puedes continuar."
             )
+            self.preparation_ready.emit(self.preparation_result)
         else:
             self.status_label.setText(
-                "La preparación no está lista. Corrige los errores y vuelve a confirmar."
+                "Hay columnas por revisar. Corrige los avisos y vuelve a confirmar."
             )
         return self.preparation_result

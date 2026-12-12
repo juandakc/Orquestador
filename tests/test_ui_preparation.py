@@ -40,6 +40,14 @@ class PreparationDialogTests(unittest.TestCase):
         )
         self.addCleanup(self.dialog.close)
 
+    def test_review_dialog_inspects_uploaded_file_when_it_opens(self):
+        self.assertEqual(self.dialog.sheet_combo.count(), 1)
+        self.assertEqual(self.dialog.sheet_combo.currentIndex(), 0)
+        self.assertGreater(self.dialog.header_row_spin.value(), 0)
+        self.assertIn("Archivo inspeccionado", self.dialog.status_label.text())
+        self.assertTrue(self.dialog.build_button.isEnabled())
+        self.assertTrue(self.dialog.inspect_button.isHidden())
+
     def test_preparation_content_is_scrollable_on_compact_displays(self):
         scroll = self.dialog.findChild(QScrollArea, "preparationScroll")
 
@@ -69,17 +77,15 @@ class PreparationDialogTests(unittest.TestCase):
         self.assertNotIn(marker, self.dialog.status_label.text())
         self.assertIn("No se pudo inspeccionar", self.dialog.status_label.text())
 
-    def test_inspection_and_dataset_build_require_explicit_sheet_and_header(self):
+    def test_unambiguous_sheet_and_header_are_suggested_before_preview(self):
         self.dialog.inspect_source()
 
         self.assertEqual(self.dialog.sheet_combo.count(), 1)
+        self.assertEqual(self.dialog.sheet_combo.currentIndex(), 0)
+        self.assertGreater(self.dialog.header_row_spin.value(), 0)
         self.assertIsNone(self.dialog.preparation_result.dataset)
-        self.assertFalse(self.dialog.build_button.isEnabled())
+        self.assertTrue(self.dialog.build_button.isEnabled())
 
-        self.dialog.sheet_combo.setCurrentIndex(0)
-        self.assertIsNone(self.dialog.build_dataset())
-        self.assertIsNone(self.dialog.preparation_result.dataset)
-        self.dialog.header_row_spin.setValue(1)
         self.dialog.build_dataset()
 
         self.assertEqual(self.dialog.preparation_result.status.value, "mapping_required")
@@ -87,7 +93,21 @@ class PreparationDialogTests(unittest.TestCase):
         self.assertIn("2 filas", self.dialog.profile_label.text())
         self.assertEqual(self.dialog.mapping_table.rowCount(), 2)
 
+    def test_changing_header_invalidates_the_existing_preview_and_mappings(self):
+        self.dialog.build_dataset()
+        self.assertTrue(self.dialog.validate_button.isEnabled())
+        self.assertGreater(self.dialog.mapping_table.rowCount(), 0)
+
+        self.dialog.header_row_spin.setValue(2)
+
+        self.assertFalse(self.dialog.validate_button.isEnabled())
+        self.assertEqual(self.dialog.mapping_table.rowCount(), 0)
+        self.assertIsNone(self.dialog.validate_mappings())
+        self.assertIn("Genera de nuevo la vista previa", self.dialog.status_label.text())
+
     def test_mapping_is_not_confirmed_until_user_checks_each_column(self):
+        ready_results = []
+        self.dialog.preparation_ready.connect(ready_results.append)
         self.dialog.inspect_source()
         self.dialog.sheet_combo.setCurrentIndex(0)
         self.dialog.header_row_spin.setValue(1)
@@ -107,6 +127,8 @@ class PreparationDialogTests(unittest.TestCase):
         self.assertEqual(self.dialog.preparation_result.status.value, "ready_for_semantic_analysis")
         self.assertEqual(self.dialog.preparation_result.column_mappings[0].semantic_name, "estado_de_pago")
         self.assertEqual(self.dialog.preparation_result.column_mappings[1].semantic_name, "importe")
+        self.assertEqual(len(ready_results), 1)
+        self.assertIs(ready_results[0], self.dialog.preparation_result)
 
     def test_currency_mapping_requires_an_explicit_iso_currency(self):
         self.dialog.inspect_source()
@@ -120,7 +142,7 @@ class PreparationDialogTests(unittest.TestCase):
         self.assertIsInstance(currency_type, QComboBox)
         self.assertIsInstance(currency_code, QLineEdit)
         self.assertIsInstance(confirmation, QCheckBox)
-        currency_type.setCurrentText("currency")
+        currency_type.setCurrentText("Moneda")
         currency_code.setText("COP")
         for row in range(self.dialog.mapping_table.rowCount()):
             self.dialog.mapping_table.cellWidget(row, 5).setChecked(True)

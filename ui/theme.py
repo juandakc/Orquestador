@@ -178,6 +178,27 @@ def build_stylesheet() -> str:
         width: 0;
         height: 0;
     }}
+    QLabel#fileDropZone {{
+        background: {colors["surface"]};
+        color: {colors["muted"]};
+        border: 2px dashed #CBD5E1;
+        border-radius: 10px;
+        padding: 28px;
+        font-size: 12pt;
+        font-weight: 500;
+    }}
+    QLabel#fileDropZone:hover {{
+        background: #F8FAFC;
+        border-color: {colors["accent"]};
+        color: {colors["text"]};
+    }}
+    QLabel#fileDropZone:focus {{
+        border: 2px solid {colors["accent"]};
+    }}
+    QLabel#fileDropZone:disabled {{
+        color: #9CA3AF;
+        border-color: #E5E7EB;
+    }}
     QPushButton#primaryButton {{
         background: {colors["accent"]};
         color: #FFFFFF;

@@ -70,54 +70,21 @@ class DesktopShellTests(unittest.TestCase):
 
     def test_layout_adapts_to_medium_and_compact_window_widths(self):
         self.window.show()
-        self.window.resize(1100, 760)
-        QApplication.processEvents()
-
-        self.assertTrue(self.window.context_panel.isHidden())
-        self.assertEqual(self.window.sidebar.width(), 238)
-        self.assertFalse(self.window.project_summary.isHidden())
-        self.assertIs(
-            self.window.workspace_scroll.widget(),
-            self.window.page_stack,
-        )
-
-        self.window.resize(900, 680)
-        QApplication.processEvents()
-
-        self.assertTrue(self.window.context_panel.isHidden())
-        self.assertEqual(self.window.sidebar.width(), 76)
-        compact_home = self.window.navigation_buttons["home"]
-        self.assertEqual(compact_home.text(), "")
-        self.assertFalse(compact_home.icon().isNull())
-        self.assertEqual(compact_home.accessibleName(), "Inicio")
-        self.assertEqual(self.window.product_identity.text(), "O")
-        self.assertEqual(self.window.product_identity.toolTip(), "Orquestador")
-        self.assertTrue(self.window.sidebar_footer.isHidden())
-        self.assertTrue(self.window.project_summary.isHidden())
-        self.assertEqual(
-            self.window.navigation_buttons["home"].toolTip(),
-            "Inicio",
-        )
+        for width in (1400, 1100, 900):
+            self.window.resize(width, 760)
+            QApplication.processEvents()
+            self.assertTrue(self.window.sidebar.isHidden())
+            self.assertTrue(self.window.context_panel.isHidden())
+            self.assertTrue(self.window.project_summary.isHidden())
+        self.assertIs(self.window.workspace_scroll.widget(), self.window.page_stack)
 
     def test_responsive_breakpoints_and_minimum_window_size_are_enforced(self):
         self.window.show()
-
-        self.window.resize(980, 680)
-        QApplication.processEvents()
-        self.assertEqual(self.window.sidebar.width(), 238)
-
-        self.window.resize(979, 680)
-        QApplication.processEvents()
-        self.assertEqual(self.window.sidebar.width(), 76)
-
-        self.window.resize(1239, 760)
-        QApplication.processEvents()
-        self.assertTrue(self.window.context_panel.isHidden())
-
-        self.window.resize(1240, 760)
-        QApplication.processEvents()
-        self.assertFalse(self.window.context_panel.isHidden())
-
+        for width in (980, 979, 1239, 1240):
+            self.window.resize(width, 760)
+            QApplication.processEvents()
+            self.assertTrue(self.window.sidebar.isHidden())
+            self.assertTrue(self.window.context_panel.isHidden())
         self.window.resize(800, 500)
         QApplication.processEvents()
         self.assertGreaterEqual(self.window.width(), 860)
@@ -138,21 +105,14 @@ class DesktopShellTests(unittest.TestCase):
         self.assertTrue(self.window.project_summary.isHidden())
         self.assertEqual(self.window.project_summary.toolTip(), project_name)
 
-    def test_layout_restores_full_navigation_and_context_panel(self):
+    def test_layout_keeps_secondary_navigation_hidden_at_all_widths(self):
         self.window.show()
-        self.window.resize(900, 680)
-        QApplication.processEvents()
-        self.assertTrue(self.window.context_panel.isHidden())
-
-        self.window.resize(1400, 850)
-        QApplication.processEvents()
-
-        self.assertFalse(self.window.context_panel.isHidden())
-        self.assertEqual(self.window.sidebar.width(), 238)
-        full_home = self.window.navigation_buttons["home"]
-        self.assertEqual(full_home.text(), "Inicio")
-        self.assertFalse(full_home.icon().isNull())
-        self.assertEqual(full_home.accessibleName(), "Inicio")
+        for width in (900, 1400):
+            self.window.resize(width, 850)
+            QApplication.processEvents()
+            self.assertTrue(self.window.context_panel.isHidden())
+            self.assertTrue(self.window.sidebar.isHidden())
+            self.assertTrue(self.window.more_button.isVisible())
 
     def test_all_data_tables_use_consistent_compact_readable_behavior(self):
         tables = [
@@ -191,7 +151,7 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertIs(page.name_label.buddy(), page.name_input)
         self.assertIs(page.description_label.buddy(), page.description_input)
-        self.assertEqual(page.name_input.accessibleName(), "Nombre del proyecto")
+        self.assertEqual(page.name_input.accessibleName(), "Nombre del análisis")
         self.assertEqual(
             page.description_input.accessibleName(),
             "Descripción (opcional)",
@@ -202,7 +162,7 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertFalse(page.empty_state.isHidden())
         self.assertTrue(page.project_list.isHidden())
-        self.assertIn("Crea tu primer proyecto", page.empty_state.text())
+        self.assertIn("Escribe un nombre arriba", page.empty_state.text())
 
         page.name_input.setText("Cartera mensual")
         page.create_project()
@@ -306,12 +266,13 @@ class DesktopShellTests(unittest.TestCase):
         self.assertNotIn(marker, message)
         self.assertIn("Verifica que exista", message)
 
-    def test_data_page_has_an_explicit_empty_state_without_project(self):
+    def test_data_page_allows_upload_before_any_project_exists(self):
         page = self.window.pages["data"]
         page.set_project(None)
 
-        self.assertFalse(page.import_button.isEnabled())
-        self.assertIn("Selecciona un proyecto", page.empty_state.text())
+        self.assertTrue(page.import_button.isEnabled())
+        self.assertTrue(page.drop_zone.acceptDrops())
+        self.assertTrue(page.empty_state.isHidden())
 
     def test_settings_page_lists_and_confirms_restoration_of_valid_backup(self):
         page = self.window.pages["settings"]
@@ -618,6 +579,90 @@ class DesktopShellTests(unittest.TestCase):
                 break
             QTest.qWait(10)
         QApplication.processEvents()
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class GuidedWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.paths = AppPaths(Path(self.temp_dir.name) / "orquestador")
+        self.context = ApplicationContext.initialize(self.paths)
+        self.window = MainWindow(self.context)
+        self.addCleanup(self.window.close)
+        self.window.show()
+        QApplication.processEvents()
+
+    def test_primary_experience_starts_with_upload_not_project_creation(self):
+        self.assertEqual(self.window.current_page, "data")
+        self.assertEqual(self.window.page_title.text(), "Cargar información")
+        self.assertTrue(self.window.workflow_footer.isVisible())
+        self.assertEqual(self.window.workflow_progress.maximum(), 4)
+        self.assertEqual(self.window.workflow_progress.value(), 1)
+        self.assertIsNone(self.window.current_project)
+        self.assertTrue(self.window.pages["projects"].isHidden())
+        self.assertTrue(self.window.pages["data"].import_button.isEnabled())
+
+    def test_more_menu_contains_only_secondary_destinations(self):
+        actions = [
+            action.text() for action in self.window.more_menu.actions()
+            if not action.isSeparator()
+        ]
+        self.assertEqual(
+            actions,
+            ["Historial", "Configuración", "Volver al trabajo"],
+        )
+
+    def test_back_returns_from_analysis_to_upload_without_losing_source(self):
+        source = Path(self.temp_dir.name) / "cartera.csv"
+        source.write_text("Estado,Importe\\nPagadas,100\\n", encoding="utf-8")
+        registered = self.window.pages["data"].import_source_file(source)
+        self.window.current_preparation = object()
+        self.window.navigate("analysis")
+
+        self.window._go_back()
+
+        self.assertEqual(self.window.current_page, "data")
+        self.assertEqual(self.window.current_source_file.id, registered.id)
+        self.assertEqual(self.window.page_title.text(), "Revisar información")
+        self.assertEqual(self.window.workflow_progress.value(), 2)
+        self.assertIsNotNone(self.window.pages["data"].preparation_dialog)
+
+    def test_continue_opens_data_review_only_after_a_file_is_loaded(self):
+        page = self.window.pages["data"]
+        self.assertFalse(self.window.continue_button.isEnabled())
+        source = Path(self.temp_dir.name) / "cartera.csv"
+        source.write_text("Estado,Importe\\nPagadas,100\\n", encoding="utf-8")
+        page.import_source_file(source)
+        self.assertTrue(self.window.continue_button.isEnabled())
+
+        calls = []
+        page._open_preparation = lambda: calls.append("review")
+        self.window._continue_workflow()
+
+        self.assertEqual(calls, ["review"])
+        self.assertEqual(self.window.current_page, "data")
+
+    def test_confirmed_preparation_advances_to_analysis_stage(self):
+        from unittest.mock import Mock
+
+        preparation = Mock()
+        with (
+            patch.object(self.window.pages["analysis"], "set_preparation"),
+            patch.object(self.window.pages["reports"], "set_workflow_result"),
+        ):
+            self.window._on_preparation_completed(preparation)
+
+        self.assertIs(self.window.current_preparation, preparation)
+        self.assertEqual(self.window.current_page, "analysis")
+        self.assertEqual(self.window.workflow_progress.value(), 3)
 
 
 if __name__ == "__main__":

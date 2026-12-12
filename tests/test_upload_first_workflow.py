@@ -1,0 +1,131 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication
+
+from core.platform.application import ApplicationContext
+from core.platform.paths import AppPaths
+from ui.main_window import MainWindow
+
+
+class UploadFirstWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.context = ApplicationContext.initialize(
+            AppPaths(Path(self.temp_dir.name) / "orquestador")
+        )
+        self.window = MainWindow(self.context)
+        self.addCleanup(self.window.close)
+
+    def test_application_starts_on_file_upload_without_project_form(self):
+        self.assertEqual(self.window.current_page, "data")
+        self.assertEqual(self.window.page_title.text(), "Cargar información")
+        self.assertEqual(self.window.workflow_progress.maximum(), 4)
+        self.assertEqual(self.window.workflow_progress.value(), 1)
+        self.assertIsNone(self.window.current_project)
+        self.assertIsNone(self.window.current_source_file)
+        self.assertTrue(self.window.pages["data"].import_button.isEnabled())
+        self.assertTrue(self.window.pages["projects"].isHidden())
+
+    def test_first_file_creates_internal_workspace_and_registers_source(self):
+        source = Path(self.temp_dir.name) / "Cartera.xlsx"
+        source.write_bytes(b"placeholder workbook bytes")
+
+        registered = self.window.pages["data"].import_source_file(source)
+
+        self.assertIsNotNone(self.window.current_project)
+        self.assertEqual(self.window.current_project.name, "Análisis - Cartera")
+        self.assertEqual(registered.original_name, "Cartera.xlsx")
+        self.assertEqual(self.window.current_source_file.id, registered.id)
+        self.assertTrue(self.context.source_files.path_for(registered).is_file())
+        self.assertTrue(self.window.continue_button.isEnabled())
+
+    def test_invalid_file_does_not_create_an_internal_workspace(self):
+        source = Path(self.temp_dir.name) / "notas.txt"
+        source.write_text("No es una fuente admitida", encoding="utf-8")
+
+        with self.assertRaises(ValueError):
+            self.window.pages["data"].import_source_file(source)
+
+        self.assertIsNone(self.window.current_project)
+        self.assertEqual(self.context.projects.list_projects(), [])
+
+    def test_drop_zone_accepts_supported_local_files(self):
+        page = self.window.pages["data"]
+        self.assertTrue(page.drop_zone.acceptDrops())
+        self.assertIn("Excel", page.drop_zone.text())
+        self.assertTrue(page.import_button.isEnabled())
+
+    def test_dropped_file_is_imported_without_a_project_form(self):
+        source = Path(self.temp_dir.name) / "ventas.csv"
+        source.write_text("Mes,Total\\nEnero,100\\n", encoding="utf-8")
+
+        self.window.pages["data"]._import_dropped_paths([source])
+
+        self.assertEqual(self.window.pages["data"].file_list.count(), 1)
+        self.assertEqual(self.window.current_source_file.original_name, "ventas.csv")
+        self.assertIsNotNone(self.window.current_project)
+
+    def test_multiple_dropped_files_are_not_combined_silently(self):
+        first = Path(self.temp_dir.name) / "ventas.csv"
+        second = Path(self.temp_dir.name) / "costos.csv"
+        first.write_text("Mes,Total\\nEnero,100\\n", encoding="utf-8")
+        second.write_text("Mes,Total\\nEnero,40\\n", encoding="utf-8")
+
+        from unittest.mock import patch
+        with patch("ui.pages.files_page.QMessageBox.information") as information:
+            imported = self.window.pages["data"]._import_dropped_paths([first, second])
+
+        self.assertEqual(imported, [])
+        self.assertEqual(self.context.projects.list_projects(), [])
+        information.assert_called_once()
+        self.assertIn("no se combinarán", information.call_args.args[2])
+
+    def test_data_review_is_embedded_in_the_same_window(self):
+        source = Path(self.temp_dir.name) / "Cartera.csv"
+        source.write_text("Estado,Importe\\nPagadas,100\\n", encoding="utf-8")
+        page = self.window.pages["data"]
+        page.import_source_file(source)
+
+        page._open_preparation()
+
+        self.assertIsNotNone(page.preparation_dialog)
+        self.assertFalse(page.preparation_dialog.isWindow())
+        self.assertFalse(page.preparation_dialog.isHidden())
+        self.assertTrue(page.upload_surface.isHidden())
+        self.assertFalse(self.window.continue_button.isEnabled())
+        self.assertEqual(self.window.workflow_progress.value(), 2)
+        self.assertEqual(self.window.page_title.text(), "Revisar información")
+        self.assertTrue(self.window.back_button.isEnabled())
+
+        page.preparation_dialog._request_back()
+
+        self.assertTrue(page.upload_surface.isVisible() or not page.upload_surface.isHidden())
+        self.assertTrue(self.window.continue_button.isEnabled())
+        self.assertEqual(self.window.workflow_progress.value(), 1)
+        self.assertEqual(self.window.page_title.text(), "Cargar información")
+
+    def test_continue_opens_preparation_from_upload_stage(self):
+        source = Path(self.temp_dir.name) / "Cartera.csv"
+        source.write_text("Estado,Importe\nPagadas,100\n", encoding="utf-8")
+        self.window.pages["data"].import_source_file(source)
+
+        calls = []
+        self.window.pages["data"]._open_preparation = lambda: calls.append("prepare")
+        self.window._continue_workflow()
+
+        self.assertEqual(calls, ["prepare"])
+        self.assertEqual(self.window.current_page, "data")
+
+
+if __name__ == "__main__":
+    unittest.main()
