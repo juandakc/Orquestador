@@ -312,6 +312,7 @@ class MainWindow(QMainWindow):
         )
         self.pages["data"].preparation_completed.connect(self._on_preparation_completed)
         self.pages["analysis"].plan_ready.connect(self._on_plan_ready)
+        self.pages["analysis"].plan_invalidated.connect(self._on_plan_invalidated)
         self.pages["analysis"].planning_finished.connect(
             self._update_workflow_controls
         )
@@ -407,6 +408,12 @@ class MainWindow(QMainWindow):
         if self.current_page == "analysis":
             self.workflow_step = 4
             self.page_title.setText(self.workflow_stage_labels[4])
+            self._update_workflow_controls()
+
+    def _on_plan_invalidated(self):
+        if self.current_page == "analysis" and self.workflow_step == 4:
+            self.workflow_step = 3
+            self.page_title.setText(self.workflow_stage_labels[3])
             self._update_workflow_controls()
 
     def _on_analysis_completed(self, workflow_result):
@@ -523,8 +530,8 @@ class MainWindow(QMainWindow):
         elif self.workflow_step == 3:
             analysis = self.pages["analysis"]
             if analysis.ai_planner is None:
-                ready = analysis.run_button.isEnabled()
-                label = "Ejecutar análisis"
+                ready = False
+                label = "Define el análisis"
             else:
                 ready = (
                     bool(analysis.plan_request_input.toPlainText().strip())
