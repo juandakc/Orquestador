@@ -218,7 +218,7 @@ class FilesPage(QWidget):
         self._import_paths([Path(path)])
 
     def _import_dropped_paths(self, paths):
-        self._import_paths(paths)
+        return self._import_paths(paths)
 
     def _import_paths(self, paths):
         if len(paths) > 1:
