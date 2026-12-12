@@ -114,6 +114,37 @@ class AnalysisPageTests(unittest.TestCase):
         self.page = AnalysisPage(self.context.analysis_workflow)
         self.addCleanup(self.page.close)
 
+    def test_advanced_manual_controls_are_hidden_until_requested(self):
+        self.assertTrue(self.page.manual_box.isHidden())
+        self.assertFalse(self.page.manual_toggle.isChecked())
+        self.assertTrue(self.page.results_box.isHidden())
+        self.assertTrue(self.page.plan_preview.isHidden())
+        self.assertTrue(self.page.approve_plan_button.isHidden())
+
+        self.page.manual_toggle.click()
+
+        self.assertFalse(self.page.manual_box.isHidden())
+        self.assertIn("Ocultar", self.page.manual_toggle.text())
+
+    def test_ai_plan_emits_a_review_stage_before_execution(self):
+        page = AnalysisPage(
+            self.context.analysis_workflow,
+            ai_planner=FakeAIPlanner(),
+        )
+        self.addCleanup(page.close)
+        page.set_preparation(self.preparation)
+        page.plan_request_input.setPlainText("Total importe por estado de pago")
+        proposals = []
+        page.plan_ready.connect(proposals.append)
+
+        page.propose_ai_plan()
+        self._wait_for_planner(page)
+
+        self.assertEqual(len(proposals), 1)
+        self.assertIs(proposals[0], page.ai_plan)
+        self.assertTrue(page.plan_preview.isVisible())
+        self.assertTrue(page.approve_plan_button.isEnabled())
+
     def test_desktop_passes_confirmed_preparation_from_data_to_analysis(self):
         window = MainWindow(self.context)
         self.addCleanup(window.close)
