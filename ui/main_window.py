@@ -592,11 +592,12 @@ class MainWindow(QMainWindow):
             self.navigate("analysis")
 
     def _return_to_workflow(self):
-        if self.workflow_step in {0, 1, 2}:
+        target_step = self.workflow_step
+        if target_step in {0, 1, 2}:
             self.navigate("data")
-            if self.workflow_step in {1, 2}:
+            if target_step in {1, 2}:
                 self.pages["data"]._open_preparation()
-        elif self.workflow_step in {3, 4, 5}:
+        elif target_step in {3, 4, 5}:
             self.navigate("analysis")
             self.workflow_step = 5 if self.current_workflow_result is not None else (
                 4 if self.pages["analysis"].ai_plan is not None else 3
