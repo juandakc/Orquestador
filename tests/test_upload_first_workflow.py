@@ -114,6 +114,28 @@ class UploadFirstWorkflowTests(unittest.TestCase):
         self.assertEqual(self.window.workflow_progress.value(), 1)
         self.assertEqual(self.window.page_title.text(), "Cargar información")
 
+    def test_confirming_inline_review_advances_to_analysis(self):
+        source = Path(self.temp_dir.name) / "Cartera.csv"
+        source.write_text(
+            "Estado de pago,Importe\\nPagadas,150000\\nPor Pagar,50000\\n",
+            encoding="utf-8",
+        )
+        page = self.window.pages["data"]
+        page.import_source_file(source)
+        page._open_preparation()
+        review = page.preparation_dialog
+
+        self.assertEqual(review.sheet_combo.currentIndex(), 0)
+        review.build_dataset()
+        for row in range(review.mapping_table.rowCount()):
+            review.mapping_table.cellWidget(row, 5).setChecked(True)
+        review.validate_mappings()
+
+        self.assertEqual(self.window.current_page, "analysis")
+        self.assertEqual(self.window.workflow_progress.value(), 3)
+        self.assertTrue(self.window.current_preparation.ready_for_semantic_analysis)
+        self.assertTrue(review.isHidden())
+
     def test_continue_opens_preparation_from_upload_stage(self):
         source = Path(self.temp_dir.name) / "Cartera.csv"
         source.write_text("Estado,Importe\nPagadas,100\n", encoding="utf-8")
