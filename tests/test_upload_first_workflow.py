@@ -28,7 +28,7 @@ class UploadFirstWorkflowTests(unittest.TestCase):
 
     def test_application_starts_on_file_upload_without_project_form(self):
         self.assertEqual(self.window.current_page, "data")
-        self.assertEqual(self.window.page_title.text(), "Cargar información")
+        self.assertEqual(self.window.page_title.text(), "Cargar archivo")
         self.assertEqual(self.window.workflow_progress.maximum(), 7)
         self.assertEqual(self.window.workflow_progress.value(), 1)
         self.assertIsNone(self.window.current_project)
@@ -102,7 +102,7 @@ class UploadFirstWorkflowTests(unittest.TestCase):
         self.assertFalse(page.preparation_dialog.isWindow())
         self.assertFalse(page.preparation_dialog.isHidden())
         self.assertTrue(page.upload_surface.isHidden())
-        self.assertTrue(self.window.continue_button.isHidden())
+        self.assertFalse(self.window.continue_button.isHidden())\n        self.assertEqual(self.window.continue_button.text(), "Generar vista previa")
         self.assertEqual(self.window.workflow_progress.value(), 2)
         self.assertEqual(self.window.page_title.text(), "Revisar información")
         self.assertTrue(self.window.back_button.isEnabled())
