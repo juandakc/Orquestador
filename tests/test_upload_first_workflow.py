@@ -128,8 +128,7 @@ class UploadFirstWorkflowTests(unittest.TestCase):
 
         self.assertEqual(review.sheet_combo.currentIndex(), 0)
         review.build_dataset()
-        for row in range(review.mapping_table.rowCount()):
-            review.mapping_table.cellWidget(row, 5).setChecked(True)
+        review.confirm_all_checkbox.setChecked(True)
         review.validate_mappings()
 
         self.assertEqual(self.window.current_page, "analysis")
