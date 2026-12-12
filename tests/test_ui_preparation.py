@@ -6,7 +6,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QScrollArea
+from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QScrollArea
 
 from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
@@ -105,7 +105,7 @@ class PreparationDialogTests(unittest.TestCase):
         self.assertIsNone(self.dialog.validate_mappings())
         self.assertIn("Genera de nuevo la vista previa", self.dialog.status_label.text())
 
-    def test_mapping_is_not_confirmed_until_user_checks_each_column(self):
+    def test_mapping_requires_one_explicit_confirmation_after_review(self):
         ready_results = []
         self.dialog.preparation_ready.connect(ready_results.append)
         self.dialog.inspect_source()
