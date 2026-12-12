@@ -105,6 +105,17 @@ class PreparationDialogTests(unittest.TestCase):
         self.assertIsNone(self.dialog.validate_mappings())
         self.assertIn("Genera de nuevo la vista previa", self.dialog.status_label.text())
 
+    def test_editing_a_mapping_clears_the_global_confirmation(self):
+        self.dialog.build_dataset()
+        self.dialog.confirm_all_checkbox.setChecked(True)
+
+        name_input = self.dialog.mapping_table.cellWidget(0, 1)
+        name_input.setText("estado_pago")
+
+        self.assertFalse(self.dialog.confirm_all_checkbox.isChecked())
+        self.assertIsNone(self.dialog.validate_mappings())
+        self.assertIn("Confirma las asignaciones", self.dialog.status_label.text())
+
     def test_mapping_requires_one_explicit_confirmation_after_review(self):
         ready_results = []
         self.dialog.preparation_ready.connect(ready_results.append)
