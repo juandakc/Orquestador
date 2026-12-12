@@ -173,7 +173,11 @@ class AnalysisPage(QWidget):
         plan_actions.addWidget(self.approve_plan_button)
         plan_layout.addLayout(plan_actions)
         self.plan_status_label = QLabel(
-            "El modelo local se configura en Configuración. El análisis manual no depende de la IA."
+            "La IA puede proponer el análisis para que lo revises. "
+            "Si no está disponible, puedes usar las opciones avanzadas."
+            if self.ai_planner is not None
+            else "La planificación con IA no está configurada. "
+            "Puedes definir el análisis manualmente en las opciones avanzadas."
         )
         self.plan_status_label.setWordWrap(True)
         plan_layout.addWidget(self.plan_status_label)
@@ -316,6 +320,9 @@ class AnalysisPage(QWidget):
             self.status_label.setText(
                 "Completa la selección de hoja, encabezado y mappings confirmados en Datos."
             )
+            self.plan_status_label.setText(
+                "Primero completa la preparación de los datos para poder definir el análisis."
+            )
             self.run_button.setEnabled(False)
             self._update_plan_button_state()
             return
@@ -341,7 +348,16 @@ class AnalysisPage(QWidget):
             f"Fuente: {preparation.source_name} · Hoja: {preparation.dataset.sheet_name} · "
             f"{preparation.dataset.row_count} filas · {len(preparation.dataset.columns)} columnas"
         )
-        self.status_label.setText("Dataset preparado. Configura al menos una métrica.")
+        self.status_label.setText("Dataset preparado. Describe el análisis que necesitas.")
+        if self.ai_planner is None:
+            self.plan_status_label.setText(
+                "La planificación con IA no está disponible. "
+                "Abre las opciones avanzadas para configurar y ejecutar el análisis manual."
+            )
+        else:
+            self.plan_status_label.setText(
+                "Describe tu objetivo. Orquestador propondrá un plan que podrás revisar antes de ejecutar."
+            )
         self.run_button.setEnabled(True)
         self.add_metric()
         self._update_plan_button_state()
