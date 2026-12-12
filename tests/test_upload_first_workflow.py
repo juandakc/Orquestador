@@ -125,12 +125,20 @@ class UploadFirstWorkflowTests(unittest.TestCase):
         page.import_source_file(source)
         page._open_preparation()
         review = page.preparation_dialog
+        preparation_events = []
+        page.preparation_completed.connect(preparation_events.append)
 
         self.assertEqual(review.sheet_combo.currentIndex(), 0)
         review.build_dataset()
         review.confirm_all_checkbox.setChecked(True)
-        review.validate_mappings()
+        result = review.validate_mappings()
 
+        self.assertIsNotNone(result)
+        self.assertTrue(
+            result.ready_for_semantic_analysis,
+            getattr(result.mapping_validation, "errors", None),
+        )
+        self.assertEqual(len(preparation_events), 1)
         self.assertEqual(self.window.current_page, "analysis")
         self.assertEqual(self.window.workflow_progress.value(), 3)
         self.assertTrue(self.window.current_preparation.ready_for_semantic_analysis)
