@@ -895,6 +895,9 @@ class AnalysisPage(QWidget):
                 "No se pudo completar el análisis. Revisa los datos e inténtalo nuevamente."
             )
             self.run_button.setEnabled(True)
+            self.approve_plan_button.setEnabled(
+                self.ai_plan is not None and self.ai_plan.is_executable
+            )
             return None
         finally:
             self.run_button.setEnabled(True)
