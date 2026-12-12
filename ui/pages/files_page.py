@@ -66,6 +66,8 @@ class FilesPage(QWidget):
     preparation_completed = Signal(object)
     preparation_opened = Signal()
     preparation_closed = Signal()
+    preparation_stage_changed = Signal(int)
+    preparation_state_changed = Signal()
 
     def __init__(
         self,
@@ -303,6 +305,8 @@ class FilesPage(QWidget):
             dialog.setWindowFlags(Qt.WindowType.Widget)
             dialog.preparation_ready.connect(self._on_preparation_ready)
             dialog.back_requested.connect(self._show_upload_view)
+            dialog.stage_changed.connect(self.preparation_stage_changed)
+            dialog.state_changed.connect(self.preparation_state_changed)
             self.content_layout.addWidget(dialog, 1)
             self.preparation_dialog = dialog
         self._show_preparation_view()
