@@ -322,6 +322,9 @@ class MainWindow(QMainWindow):
         self.pages["analysis"].analysis_completed.connect(self._on_analysis_completed)
         self.pages["analysis"].analysis_attempted.connect(self._on_analysis_attempted)
         self.pages["reports"].report_finalized.connect(self._on_report_finalized)
+        self.pages["reports"].workflow_state_changed.connect(
+            self._update_workflow_controls
+        )
         self.pages["settings"].restoration_completed.connect(
             self._on_backup_restored
         )
@@ -557,8 +560,31 @@ class MainWindow(QMainWindow):
             )
             label = "Continuar al informe"
         else:
-            ready = self.pages["reports"].artifact is not None
-            label = "Finalizar"
+            reports = self.pages["reports"]
+            if reports.artifact is not None:
+                ready = True
+                label = "Finalizar"
+            elif reports.business_result is None:
+                ready = bool(
+                    self.current_workflow_result is not None
+                    and getattr(self.current_workflow_result, "reportable", False)
+                )
+                label = "Preparar informe"
+            elif not reports.business_result.reportable:
+                ready = False
+                label = "Revisar advertencias"
+            elif reports.preview is None:
+                ready = True
+                label = "Generar vista previa"
+            elif not reports.preview_opened:
+                ready = True
+                label = "Abrir vista previa"
+            elif not reports.approval_check.isChecked():
+                ready = False
+                label = "Revisar y aprobar borrador"
+            else:
+                ready = reports.finalize_button.isEnabled()
+                label = "Aprobar y generar informe"
 
         self.continue_button.setText(label)
         self.continue_button.setEnabled(ready)
@@ -645,7 +671,19 @@ class MainWindow(QMainWindow):
         elif self.workflow_step == 5:
             if self.current_workflow_result is not None and self.current_workflow_result.reportable:
                 self.navigate("reports")
-        elif self.workflow_step == 6 and self.pages["reports"].artifact is not None:
+        elif self.workflow_step == 6:
+            reports = self.pages["reports"]
+            if reports.artifact is None:
+                if reports.business_result is None:
+                    reports.build_business_intelligence()
+                elif reports.preview is None:
+                    reports.generate_preview()
+                elif not reports.preview_opened:
+                    reports.open_preview()
+                elif reports.approval_check.isChecked():
+                    reports.finalize_report()
+                self._update_workflow_controls()
+                return
             QMessageBox.information(
                 self,
                 "Trabajo finalizado",
