@@ -461,14 +461,17 @@ class MainWindow(QMainWindow):
                 and not self.pages["data"].preparation_dialog.isHidden()
             )
             ready = self.current_source_file is not None and not review_open
+            self.continue_button.setVisible(not review_open)
             self.continue_button.setText("Continuar")
         elif self.current_page == "analysis":
+            self.continue_button.show()
             ready = bool(
                 self.current_workflow_result is not None
                 and getattr(self.current_workflow_result, "reportable", False)
             )
             self.continue_button.setText("Continuar")
         else:
+            self.continue_button.show()
             ready = self.pages["reports"].artifact is not None
             self.continue_button.setText("Finalizar")
         self.continue_button.setEnabled(ready)
