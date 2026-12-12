@@ -316,6 +316,9 @@ class MainWindow(QMainWindow):
         self.pages["analysis"].planning_finished.connect(
             self._update_workflow_controls
         )
+        self.pages["analysis"].request_changed.connect(
+            self._update_workflow_controls
+        )
         self.pages["analysis"].analysis_completed.connect(self._on_analysis_completed)
         self.pages["analysis"].analysis_attempted.connect(self._on_analysis_attempted)
         self.pages["reports"].report_finalized.connect(self._on_report_finalized)
@@ -632,10 +635,12 @@ class MainWindow(QMainWindow):
             analysis = self.pages["analysis"]
             if analysis.ai_planner is not None:
                 analysis.propose_ai_plan()
+                self._update_workflow_controls()
             else:
                 analysis.run_analysis()
         elif self.workflow_step == 4:
             self.pages["analysis"].approve_ai_plan()
+            self._update_workflow_controls()
         elif self.workflow_step == 5:
             if self.current_workflow_result is not None and self.current_workflow_result.reportable:
                 self.navigate("reports")
