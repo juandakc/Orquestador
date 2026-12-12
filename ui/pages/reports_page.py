@@ -56,11 +56,10 @@ class ReportsPage(QWidget):
         layout.setContentsMargins(28, 24, 28, 28)
         layout.setSpacing(12)
 
-        title = QLabel("Inteligencia de negocio e informes")
+        title = QLabel("Informe de resultados")
         title.setObjectName("sectionTitle")
         description = QLabel(
-            "Los hechos y limitaciones provienen exclusivamente de análisis auditados. "
-            "El informe final requiere generar, abrir y aprobar una vista previa corporativa."
+            "Revisa los resultados verificados, genera una vista previa y aprueba el informe final."
         )
         description.setWordWrap(True)
         layout.addWidget(title)
