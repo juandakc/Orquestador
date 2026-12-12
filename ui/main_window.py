@@ -312,6 +312,9 @@ class MainWindow(QMainWindow):
         )
         self.pages["data"].preparation_completed.connect(self._on_preparation_completed)
         self.pages["analysis"].plan_ready.connect(self._on_plan_ready)
+        self.pages["analysis"].planning_finished.connect(
+            self._update_workflow_controls
+        )
         self.pages["analysis"].analysis_completed.connect(self._on_analysis_completed)
         self.pages["analysis"].analysis_attempted.connect(self._on_analysis_attempted)
         self.pages["reports"].report_finalized.connect(self._on_report_finalized)
@@ -519,12 +522,16 @@ class MainWindow(QMainWindow):
             label = "Confirmar columnas y continuar"
         elif self.workflow_step == 3:
             analysis = self.pages["analysis"]
-            ready = (
-                bool(analysis.plan_request_input.toPlainText().strip())
-                and analysis.generate_plan_button.isEnabled()
-                and not analysis.planning_in_progress
-            )
-            label = "Proponer análisis"
+            if analysis.ai_planner is None:
+                ready = analysis.run_button.isEnabled()
+                label = "Ejecutar análisis"
+            else:
+                ready = (
+                    bool(analysis.plan_request_input.toPlainText().strip())
+                    and analysis.generate_plan_button.isEnabled()
+                    and not analysis.planning_in_progress
+                )
+                label = "Proponer análisis"
         elif self.workflow_step == 4:
             analysis = self.pages["analysis"]
             ready = bool(
@@ -563,6 +570,11 @@ class MainWindow(QMainWindow):
             self.workflow_step = 3 if self.workflow_step == 4 else (
                 4 if self.pages["analysis"].ai_plan is not None else 3
             )
+            if self.workflow_step == 4:
+                plan = self.pages["analysis"].ai_plan
+                self.pages["analysis"].approve_plan_button.setEnabled(
+                    plan is not None and plan.is_executable
+                )
             self.page_title.setText(self.workflow_stage_labels[self.workflow_step])
             self._update_workflow_controls()
             return
