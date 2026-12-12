@@ -368,8 +368,26 @@ class PreparationDialog(QDialog):
             )
             role_combo.setCurrentIndex(role_combo.findData(suggested_role))
             self.mapping_table.setCellWidget(row, 3, role_combo)
-            self.mapping_table.setCellWidget(row, 4, QLineEdit())
+            currency_input = QLineEdit()
+            self.mapping_table.setCellWidget(row, 4, currency_input)
+            name_input.textChanged.connect(self._invalidate_mapping_confirmation)
+            type_combo.currentIndexChanged.connect(
+                self._invalidate_mapping_confirmation
+            )
+            role_combo.currentIndexChanged.connect(
+                self._invalidate_mapping_confirmation
+            )
+            currency_input.textChanged.connect(
+                self._invalidate_mapping_confirmation
+            )
         self.mapping_table.resizeColumnsToContents()
+
+    def _invalidate_mapping_confirmation(self, *_):
+        if self.confirm_all_checkbox.isChecked():
+            self.confirm_all_checkbox.setChecked(False)
+            self.status_label.setText(
+                "Cambiaste una asignación. Confirma las columnas de nuevo."
+            )
 
     def validate_mappings(self):
         """Valida mappings únicamente cuando cada decisión fue confirmada."""
