@@ -137,12 +137,12 @@ class AnalysisPage(QWidget):
         self.source_label.setObjectName("muted")
         layout.addWidget(self.source_label)
 
-        plan_box = QGroupBox("Planificación empresarial asistida por IA")
+        plan_box = QGroupBox("¿Qué necesitas analizar?")
         plan_layout = QVBoxLayout(plan_box)
         plan_description = QLabel(
-            "La IA interpreta la solicitud y propone un plan estructurado. Solo se envían "
-            "metadatos y mappings confirmados; no se envían filas. Revisa y aprueba el plan "
-            "antes de ejecutar el motor analítico determinista y su auditoría independiente."
+            "Describe el resultado que necesitas. Orquestador preparará una propuesta "
+            "para que la revises antes de calcular. Las filas del archivo no se envían "
+            "automáticamente a proveedores de IA."
         )
         plan_description.setWordWrap(True)
         plan_layout.addWidget(plan_description)
@@ -152,6 +152,7 @@ class AnalysisPage(QWidget):
         self.capability_catalog_label.setWordWrap(True)
         self.capability_catalog_label.setObjectName("muted")
         plan_layout.addWidget(self.capability_catalog_label)
+        self.capability_catalog_label.hide()
         self.plan_request_input = QPlainTextEdit()
         self.plan_request_input.setAccessibleName("Solicitud de análisis")
         self.plan_request_input.setPlaceholderText(
