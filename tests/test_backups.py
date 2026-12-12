@@ -164,7 +164,7 @@ class BackupServiceTests(unittest.TestCase):
         )
         self.assertFalse(extra_report.exists())
         self.assertTrue(result.safety_backup.path.is_file())
-        self.assertEqual(self.context.database.schema_version, 4)
+        self.assertEqual(self.context.database.schema_version, 5)
 
     def test_restore_rolls_back_when_installing_managed_files_fails(self):
         backup = self.service.create_backup(reason="manual")

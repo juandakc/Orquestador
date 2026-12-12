@@ -18,6 +18,7 @@ from .paths import AppPaths
 from .projects import ProjectService
 from .runtime_config import RuntimeConfig, RuntimeConfigStore
 from .source_files import SourceFileService
+from .workflow_drafts import WorkflowDraftStore
 from .work_history import WorkHistoryService
 
 
@@ -29,6 +30,7 @@ class ApplicationContext:
     database: SQLiteDatabase
     projects: ProjectService
     source_files: SourceFileService
+    workflow_drafts: WorkflowDraftStore
     work_history: WorkHistoryService
     backup_service: BackupService
     ai_gateway: AIGateway
@@ -51,6 +53,7 @@ class ApplicationContext:
         database = SQLiteDatabase(app_paths.database_path)
         projects = ProjectService(app_paths, database=database)
         source_files = SourceFileService(app_paths, database=database)
+        workflow_drafts = WorkflowDraftStore(database)
         work_history = WorkHistoryService(app_paths, source_files, database=database)
         dataset_preparation = DatasetPreparationService()
         analytics_engine = AnalysisEngine()
@@ -77,6 +80,7 @@ class ApplicationContext:
             database=database,
             projects=projects,
             source_files=source_files,
+            workflow_drafts=workflow_drafts,
             work_history=work_history,
             backup_service=backup_service,
             ai_gateway=ai_gateway,

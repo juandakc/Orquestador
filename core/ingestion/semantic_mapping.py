@@ -3,8 +3,10 @@
 from dataclasses import dataclass
 from enum import Enum
 import re
+import unicodedata
 
 from .dataset import Dataset
+from .profiling import DatasetProfile
 
 
 class PaymentStatus(str, Enum):
@@ -57,6 +59,262 @@ class MappingValidation:
     valid: bool
     errors: tuple[str, ...]
     warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ColumnMappingSuggestion:
+    mapping: ColumnMapping
+    requires_confirmation: bool
+    reason: str
+    interpretation: str = ""
+    confidence: str = "baja"
+
+
+class SemanticMappingSuggester:
+    """Propone semántica conservadora; no trata números como moneda por defecto."""
+
+    _IDENTIFIER_WORDS = frozenset(
+        {
+            "id", "codigo", "rut", "ruc", "folio", "documento", "invoice",
+            "celular", "telefono", "fono", "phone", "mobile", "movil",
+        }
+    )
+    _MONEY_WORDS = frozenset(
+        {"importe", "monto", "total", "neto", "iva", "saldo", "pagado", "pagar", "precio"}
+    )
+    _CONTACT_WORDS = frozenset(
+        {"celular", "telefono", "fono", "phone", "mobile", "movil"}
+    )
+    _NUMERIC_TEXT = re.compile(r"[+-]?\d[\d.,]*")
+    _PHONE_TEXT = re.compile(r"\+?\d(?:[\s()./-]*\d){5,}")
+
+    @classmethod
+    def _looks_numeric(cls, value: object) -> bool:
+        if isinstance(value, bool):
+            return False
+        if isinstance(value, (int, float)):
+            return True
+        return isinstance(value, str) and bool(
+            cls._NUMERIC_TEXT.fullmatch(value.strip())
+        )
+
+    @classmethod
+    def _looks_like_phone(cls, value: object) -> bool:
+        if isinstance(value, bool):
+            return False
+        if isinstance(value, (int, float)):
+            value = str(value)
+        return isinstance(value, str) and bool(
+            cls._PHONE_TEXT.fullmatch(value.strip())
+        )
+
+    @staticmethod
+    def _interpretation(label: str, *, has_tax_context: bool) -> str:
+        if label in {"celular", "telefono", "fono", "phone", "mobile", "movil"}:
+            return "Dato de contacto (identificador, no sumable)"
+        if label == "neto":
+            return "Importe neto (distinto del total)"
+        if label == "iva":
+            if has_tax_context:
+                return "Posible impuesto IVA (confirmar el significado)"
+            return "Posible importe asociado a IVA (confirmar si es impuesto)"
+        if label in {"importe", "monto"}:
+            return "Importe (confirma su uso)"
+        if label == "total":
+            return "Importe total"
+        if label in {"pagado", "abonado", "monto pagado", "total pagado"}:
+            return "Importe pagado o abonado"
+        if label in {"por pagar", "saldo por pagar", "pendiente"}:
+            return "Importe pendiente por pagar"
+        return ""
+
+    @staticmethod
+    def _normalize(value: object) -> str:
+        text = unicodedata.normalize("NFKD", str(value))
+        text = "".join(char for char in text if not unicodedata.combining(char))
+        return " ".join(re.sub(r"[^a-zA-Z0-9]+", " ", text).casefold().split())
+
+    @classmethod
+    def suggest(
+        cls,
+        dataset: Dataset,
+        profile: DatasetProfile,
+    ) -> tuple[ColumnMappingSuggestion, ...]:
+        profiles = {item.column_id: item for item in profile.columns}
+        header_labels = {
+            cls._normalize(column.source_label or "")
+            for column in dataset.columns
+        }
+        has_tax_context = {"neto", "iva", "total"}.issubset(header_labels)
+        suggestions = []
+        for column in dataset.columns:
+            column_profile = profiles[column.id]
+            label = cls._normalize(column.source_label or "")
+            words = set(label.split())
+            values = tuple(
+                row.values[column.position - 1]
+                for row in dataset.rows
+                if column.position - 1 < len(row.values)
+            )
+            non_empty_values = tuple(
+                value for value in values if value is not None and str(value).strip()
+            )
+            has_values = bool(non_empty_values)
+
+            if not has_values:
+                suggestions.append(
+                    ColumnMappingSuggestion(
+                        ColumnMapping(column.id, None, "unknown", "ignore", False),
+                        False,
+                        "La columna no contiene valores.",
+                        "Sin datos para interpretar",
+                        "alta",
+                    )
+                )
+                continue
+
+            observed = column_profile.dominant_type
+            semantic_type = {
+                "numeric": "number",
+                "date": "date",
+                "datetime": "datetime",
+                "boolean": "boolean",
+                "text": "text",
+            }.get(observed, "unknown")
+            role = "measure" if observed == "numeric" else "dimension"
+            simple_number_text = bool(non_empty_values) and all(
+                isinstance(value, str)
+                and re.fullmatch(r"[+-]?\d+(?:\.\d+)?", value.strip())
+                and not re.fullmatch(r"[+-]?\d{1,3}\.\d{3}", value.strip())
+                for value in non_empty_values
+            )
+            date_label = bool(words & {"fecha", "date"})
+            date_text = date_label and bool(non_empty_values) and all(
+                isinstance(value, str)
+                and re.fullmatch(
+                    r"\d{1,4}[-/]\d{1,2}[-/]\d{1,4}",
+                    value.strip(),
+                )
+                for value in non_empty_values
+            )
+            contact_header = bool(words & cls._CONTACT_WORDS)
+            phone_evidence = bool(non_empty_values) and all(
+                cls._looks_like_phone(value) for value in non_empty_values
+            )
+            money_header = bool(words & cls._MONEY_WORDS)
+            numeric_evidence = bool(non_empty_values) and (
+                sum(cls._looks_numeric(value) for value in non_empty_values)
+                / len(non_empty_values)
+                >= 0.8
+            )
+            ambiguous_numeric_text = bool(non_empty_values) and any(
+                isinstance(value, str)
+                and (
+                    re.fullmatch(r"[+-]?\d{1,3}\.\d{3}", value.strip())
+                    or (
+                        re.fullmatch(r"[+-]?\d[\d.,]*", value.strip())
+                        and not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", value.strip())
+                    )
+                )
+                for value in non_empty_values
+            )
+            if simple_number_text:
+                semantic_type = "number"
+                role = "measure"
+            elif date_text:
+                semantic_type = "date"
+                role = "dimension"
+            if contact_header:
+                semantic_type = "identifier"
+                role = "identifier"
+            elif words & cls._IDENTIFIER_WORDS:
+                semantic_type = "identifier"
+                role = "identifier"
+            elif money_header and (observed == "numeric" or numeric_evidence):
+                semantic_type = "number"
+                role = "measure"
+
+            normalized_name = re.sub(r"[^a-z0-9]+", "_", label).strip("_")
+            if not normalized_name or not normalized_name[0].isalpha():
+                normalized_name = f"columna_{column.position}"
+
+            needs_confirmation = (
+                not column.has_header
+                or column.duplicate_label
+                or semantic_type == "unknown"
+                or column_profile.type_consistency < 0.8
+                or ambiguous_numeric_text
+                or (label == "iva" and not has_tax_context)
+                or (contact_header and not phone_evidence)
+            )
+            reason = (
+                "El encabezado está vacío o duplicado."
+                if not column.has_header or column.duplicate_label
+                else (
+                    "La etiqueta abreviada IVA requiere confirmación."
+                    if label == "iva" and not has_tax_context
+                    else (
+                        "El encabezado sugiere un dato de contacto, pero los valores no lo confirman."
+                        if contact_header and not phone_evidence
+                        else (
+                            "El formato numérico puede variar según la región."
+                            if ambiguous_numeric_text
+                            else (
+                                "Los valores observados son de tipos mixtos."
+                                if column_profile.type_consistency < 0.8
+                                else (
+                                    "El encabezado y los valores no bastan para clasificar la columna."
+                                    if semantic_type == "unknown"
+                                    else "Propuesta basada en el encabezado y los valores observados."
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+            if needs_confirmation and reason.startswith("Propuesta"):
+                reason = "Confirma la propuesta antes de incluir esta columna en el análisis."
+            confidence = (
+                "baja"
+                if (
+                    not column.has_header
+                    or column.duplicate_label
+                    or semantic_type == "unknown"
+                    or column_profile.type_consistency < 0.8
+                    or ambiguous_numeric_text
+                    or (label == "iva" and not has_tax_context)
+                    or (contact_header and not phone_evidence)
+                )
+                else (
+                    "alta"
+                    if contact_header or (money_header and numeric_evidence)
+                    else "media"
+                )
+            )
+            interpretation = cls._interpretation(
+                label,
+                has_tax_context=has_tax_context,
+            ) or (
+                f"Columna {semantic_type} · rol {role}"
+                if semantic_type != "unknown"
+                else "Significado sin determinar"
+            )
+            suggestions.append(
+                ColumnMappingSuggestion(
+                    ColumnMapping(
+                        column.id,
+                        normalized_name,
+                        semantic_type,
+                        role,
+                        False,
+                    ),
+                    needs_confirmation,
+                    reason,
+                    interpretation,
+                    confidence,
+                )
+            )
+        return tuple(suggestions)
 
 
 class MappingValidator:

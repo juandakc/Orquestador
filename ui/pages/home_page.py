@@ -2,6 +2,12 @@
 
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from ui.theme import (
+    CONTROL_SPACING,
+    PAGE_CONTENT_MARGINS,
+    PAGE_SECTION_SPACING,
+)
+
 
 class HomePage(QWidget):
     def __init__(self, context, on_navigate, parent=None):
@@ -12,36 +18,67 @@ class HomePage(QWidget):
         self.file_count = QLabel("0")
         self.status_label = QLabel("Selecciona o crea un proyecto para comenzar.")
         self.status_label.setWordWrap(True)
+        self.status_label.setObjectName("homeStatus")
+        self.project_count.setObjectName("metricValue")
+        self.file_count.setObjectName("metricValue")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 24, 28, 28)
-        layout.setSpacing(18)
-        title = QLabel("Centro de análisis")
+        layout.setContentsMargins(*PAGE_CONTENT_MARGINS)
+        layout.setSpacing(PAGE_SECTION_SPACING)
+        title = QLabel("Tu espacio de análisis")
         title.setObjectName("pageTitle")
         layout.addWidget(title)
         subtitle = QLabel(
-            "Prepara fuentes, analiza información y genera informes empresariales con evidencia verificable."
+            "Organiza tus fuentes, revisa los resultados y genera informes con "
+            "evidencia verificable."
         )
         subtitle.setObjectName("muted")
+        subtitle.setWordWrap(True)
         layout.addWidget(subtitle)
 
         cards = QHBoxLayout()
-        cards.addWidget(self._metric_card("Proyectos", self.project_count))
-        cards.addWidget(self._metric_card("Archivos fuente", self.file_count))
+        cards.setSpacing(PAGE_SECTION_SPACING)
+        cards.addWidget(
+            self._metric_card(
+                "Proyectos",
+                self.project_count,
+                "Espacios de trabajo locales",
+            )
+        )
+        cards.addWidget(
+            self._metric_card(
+                "Archivos fuente",
+                self.file_count,
+                "CSV y libros Excel registrados",
+            )
+        )
         layout.addLayout(cards)
 
         actions = QFrame()
-        actions.setObjectName("surface")
+        actions.setObjectName("homeActions")
         actions_layout = QVBoxLayout(actions)
-        actions_layout.setContentsMargins(20, 20, 20, 20)
+        actions_layout.setContentsMargins(22, 20, 22, 22)
+        actions_layout.setSpacing(CONTROL_SPACING)
         heading = QLabel("Comienza tu trabajo")
         heading.setObjectName("sectionTitle")
         actions_layout.addWidget(heading)
+        action_detail = QLabel(
+            "Crea un proyecto y agrega tus datos para iniciar un análisis."
+        )
+        action_detail.setObjectName("muted")
+        action_detail.setWordWrap(True)
+        actions_layout.addWidget(action_detail)
+
+        action_buttons = QHBoxLayout()
+        action_buttons.setSpacing(CONTROL_SPACING)
         project_button = QPushButton("Crear o seleccionar proyecto")
         project_button.setObjectName("primaryButton")
         data_button = QPushButton("Consultar archivos fuente")
-        actions_layout.addWidget(project_button)
-        actions_layout.addWidget(data_button)
+        project_button.setMinimumHeight(44)
+        data_button.setMinimumHeight(44)
+        action_buttons.addWidget(project_button, 1)
+        action_buttons.addWidget(data_button, 1)
+        actions_layout.addLayout(action_buttons)
         project_button.clicked.connect(lambda: self.on_navigate("projects"))
         data_button.clicked.connect(lambda: self.on_navigate("data"))
         layout.addWidget(actions)
@@ -50,16 +87,20 @@ class HomePage(QWidget):
         self.refresh()
 
     @staticmethod
-    def _metric_card(label, value_label):
+    def _metric_card(label, value_label, detail):
         card = QFrame()
-        card.setObjectName("surface")
+        card.setObjectName("metricCard")
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(6)
         title = QLabel(label)
-        title.setObjectName("muted")
-        value_label.setObjectName("pageTitle")
+        title.setObjectName("metricTitle")
+        detail_label = QLabel(detail)
+        detail_label.setObjectName("metricDetail")
+        detail_label.setWordWrap(True)
         layout.addWidget(title)
         layout.addWidget(value_label)
+        layout.addWidget(detail_label)
         return card
 
     def refresh(self, project=None):

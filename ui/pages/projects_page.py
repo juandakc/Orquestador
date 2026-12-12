@@ -14,6 +14,11 @@ from PySide6.QtWidgets import (
 )
 
 from ui.error_messages import safe_error_message
+from ui.theme import (
+    PAGE_CONTENT_MARGINS,
+    PAGE_SECTION_SPACING,
+    SURFACE_CONTENT_MARGINS,
+)
 
 
 class ProjectsPage(QWidget):
@@ -33,24 +38,21 @@ class ProjectsPage(QWidget):
         self.description_input.setPlaceholderText("Agrega una referencia para identificarlo")
         self.description_label = QLabel("Descripción (opcional)")
         self.description_label.setBuddy(self.description_input)
-        self.create_button = QPushButton("Crear proyecto")
+        self.create_button = QPushButton("Crear trabajo")
         self.create_button.setObjectName("primaryButton")
         self.project_list = QListWidget()
         self.message_label = QLabel()
         self.message_label.setWordWrap(True)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 24, 28, 28)
-        layout.setSpacing(16)
-        title = QLabel("Proyectos")
-        title.setObjectName("sectionTitle")
-        layout.addWidget(title)
+        layout.setContentsMargins(*PAGE_CONTENT_MARGINS)
+        layout.setSpacing(PAGE_SECTION_SPACING)
 
         form = QFrame()
         form.setObjectName("surface")
         form_layout = QVBoxLayout(form)
-        form_layout.setContentsMargins(18, 18, 18, 18)
-        form_layout.addWidget(QLabel("Crear un proyecto"))
+        form_layout.setContentsMargins(*SURFACE_CONTENT_MARGINS)
+        form_layout.addWidget(QLabel("Comenzar un trabajo"))
         form_layout.addWidget(self.name_label)
         form_layout.addWidget(self.name_input)
         form_layout.addWidget(self.description_label)
@@ -58,10 +60,9 @@ class ProjectsPage(QWidget):
         form_layout.addWidget(self.create_button)
         layout.addWidget(form)
 
-        self.projects_heading = QLabel("Proyectos disponibles")
+        self.projects_heading = QLabel("Trabajos guardados")
         self.empty_state = QLabel(
-            "Aún no hay proyectos. Crea tu primer proyecto para organizar "
-            "tus archivos, análisis e informes."
+            "Aún no hay trabajos guardados. Crea uno para empezar."
         )
         self.empty_state.setObjectName("muted")
         self.empty_state.setWordWrap(True)
@@ -90,6 +91,14 @@ class ProjectsPage(QWidget):
                 tooltip = f"{project.name}\n{project.description}"
             item.setToolTip(tooltip)
             self.project_list.addItem(item)
+
+    def select_project(self, project_id):
+        for row in range(self.project_list.count()):
+            item = self.project_list.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) == project_id:
+                self.project_list.setCurrentItem(item)
+                return
+        self.project_list.clearSelection()
 
     def create_project(self):
         try:

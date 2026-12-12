@@ -117,7 +117,12 @@ class ReportGenerationTests(unittest.TestCase):
         outside = self.root / "outside.png"
         outside.write_bytes(b"outside")
         self.logo.unlink()
-        self.logo.symlink_to(outside)
+        try:
+            self.logo.symlink_to(outside)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows requires developer privileges or elevated mode for symlinks")
+            raise
 
         with self.assertRaises(ValueError):
             self.branding.get_profile("marina_vital")

@@ -6,6 +6,7 @@ import io
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from html.parser import HTMLParser
 
 import openpyxl
 
@@ -44,10 +45,51 @@ class RawWorkbook:
     warnings: tuple[str, ...] = ()
 
 
+class _HTMLTableParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables = []
+        self._table = None
+        self._row = None
+        self._cell = None
+        self._cell_parts = []
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag == "table":
+            self._table = []
+            self._row = None
+        elif tag == "tr" and self._table is not None:
+            self._row = []
+        elif tag in {"td", "th"} and self._row is not None:
+            self._cell = tag
+            self._cell_parts = []
+
+    def handle_data(self, data):
+        if self._cell is not None:
+            self._cell_parts.append(data)
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in {"td", "th"} and self._cell is not None:
+            value = " ".join("".join(self._cell_parts).split())
+            self._row.append(value)
+            self._cell = None
+            self._cell_parts = []
+        elif tag == "tr" and self._row is not None:
+            if self._row:
+                self._table.append(tuple(self._row))
+            self._row = None
+        elif tag == "table" and self._table is not None:
+            if self._table:
+                self.tables.append(tuple(self._table))
+            self._table = None
+
+
 class WorkbookReader:
     """Lee datos crudos; no infiere encabezados, convierte tipos ni elimina filas."""
 
-    SUPPORTED_FORMATS = {".xlsx", ".xlsm", ".csv", ".txt"}
+    SUPPORTED_FORMATS = {".xlsx", ".xlsm", ".xls", ".csv", ".txt"}
     HASH_CHUNK_SIZE = 1024 * 1024
 
     def read(self, path: Path, expected_sha256: str | None = None) -> RawWorkbook:
@@ -69,6 +111,18 @@ class WorkbookReader:
             return RawWorkbook(
                 source_name=source.name,
                 source_format=suffix.lstrip("."),
+                sha256=digest,
+                sheets=(sheet,),
+                warnings=tuple(warnings),
+            )
+        if suffix == ".xls":
+            raw = source.read_bytes()
+            digest = hashlib.sha256(raw).hexdigest()
+            self._validate_expected_hash(digest, expected_sha256)
+            sheet, warnings = WorkbookReader._read_html_table(source, raw)
+            return RawWorkbook(
+                source_name=source.name,
+                source_format="xls",
                 sha256=digest,
                 sheets=(sheet,),
                 warnings=tuple(warnings),
@@ -104,6 +158,56 @@ class WorkbookReader:
             while chunk := source.read(cls.HASH_CHUNK_SIZE):
                 digest.update(chunk)
         return digest.hexdigest()
+
+    @staticmethod
+    def _read_html_table(source: Path, raw: bytes) -> tuple[RawSheet, list[str]]:
+        warnings = []
+        try:
+            text = raw.decode("utf-8-sig")
+            encoding = "UTF-8"
+        except UnicodeDecodeError:
+            try:
+                text = raw.decode("cp1252")
+                encoding = "Windows-1252"
+            except UnicodeDecodeError:
+                text = raw.decode("latin-1")
+                encoding = "ISO-8859-1"
+
+        parser = _HTMLTableParser()
+        parser.feed(text)
+        parser.close()
+        if not parser.tables:
+            raise IngestionError(
+                "El archivo .xls no contiene una tabla HTML compatible."
+            )
+
+        table = max(
+            parser.tables,
+            key=lambda rows: (
+                max((len(row) for row in rows), default=0),
+                len(rows),
+            ),
+        )
+        width = max((len(row) for row in table), default=0)
+        rows = tuple(
+            tuple(row[index] if index < len(row) else "" for index in range(width))
+            for row in table
+        )
+        row_numbers = tuple(range(1, len(rows) + 1))
+        if encoding != "UTF-8":
+            warnings.append(f"El archivo se interpretó con codificación {encoding}.")
+        warnings.append(
+            f"Se leyó como exportación HTML .xls: {len(rows)} filas y {width} columnas."
+        )
+        return (
+            RawSheet(
+                name=source.stem,
+                visibility="visible",
+                rows=rows,
+                row_numbers=row_numbers,
+            ),
+            warnings,
+        )
 
     @staticmethod
     def _read_delimited(source: Path, raw: bytes) -> tuple[RawSheet, list[str]]:

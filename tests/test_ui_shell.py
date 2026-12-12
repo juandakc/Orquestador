@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QMessageBox,
+    QPushButton,
     QTableWidget,
 )
 
@@ -22,6 +23,10 @@ from core.platform.application import ApplicationContext
 from core.platform.paths import AppPaths
 from ui.main_window import MainWindow
 from ui.pages.backups_page import BackupsPage, _BackupTask
+from ui.theme import (
+    PAGE_CONTENT_MARGINS,
+    PAGE_SECTION_SPACING,
+)
 
 
 class FakeOllamaModelCatalog:
@@ -56,71 +61,45 @@ class DesktopShellTests(unittest.TestCase):
 
     def test_main_window_exposes_approved_workspace_sections(self):
         expected = {
-            "home",
             "projects",
             "data",
             "analysis",
             "reports",
             "history",
             "settings",
+            "review",
+            "finish",
         }
 
         self.assertEqual(set(self.window.pages), expected)
-        self.assertEqual(self.window.navigation_buttons.keys(), expected)
 
-    def test_layout_adapts_to_medium_and_compact_window_widths(self):
+    def test_responsive_layout_keeps_the_workflow_in_one_workspace(self):
         self.window.show()
         self.window.resize(1100, 760)
         QApplication.processEvents()
 
-        self.assertTrue(self.window.context_panel.isHidden())
-        self.assertEqual(self.window.sidebar.width(), 238)
         self.assertFalse(self.window.project_summary.isHidden())
         self.assertIs(
             self.window.workspace_scroll.widget(),
             self.window.page_stack,
         )
+        self.assertFalse(self.window.progress_label.isHidden())
 
         self.window.resize(900, 680)
         QApplication.processEvents()
 
-        self.assertTrue(self.window.context_panel.isHidden())
-        self.assertEqual(self.window.sidebar.width(), 76)
-        compact_home = self.window.navigation_buttons["home"]
-        self.assertEqual(compact_home.text(), "")
-        self.assertFalse(compact_home.icon().isNull())
-        self.assertEqual(compact_home.accessibleName(), "Inicio")
-        self.assertEqual(self.window.product_identity.text(), "O")
-        self.assertEqual(self.window.product_identity.toolTip(), "Orquestador")
-        self.assertTrue(self.window.sidebar_footer.isHidden())
-        self.assertTrue(self.window.project_summary.isHidden())
-        self.assertEqual(
-            self.window.navigation_buttons["home"].toolTip(),
-            "Inicio",
+        self.assertEqual(self.window.current_step, "start")
+        self.assertFalse(self.window.more_button.isHidden())
+        self.assertIs(
+            self.window.workspace_scroll.widget(),
+            self.window.page_stack,
         )
 
-    def test_responsive_breakpoints_and_minimum_window_size_are_enforced(self):
+    def test_minimum_window_size_is_enforced(self):
         self.window.show()
-
-        self.window.resize(980, 680)
-        QApplication.processEvents()
-        self.assertEqual(self.window.sidebar.width(), 238)
-
-        self.window.resize(979, 680)
-        QApplication.processEvents()
-        self.assertEqual(self.window.sidebar.width(), 76)
-
-        self.window.resize(1239, 760)
-        QApplication.processEvents()
-        self.assertTrue(self.window.context_panel.isHidden())
-
-        self.window.resize(1240, 760)
-        QApplication.processEvents()
-        self.assertFalse(self.window.context_panel.isHidden())
-
         self.window.resize(800, 500)
         QApplication.processEvents()
-        self.assertGreaterEqual(self.window.width(), 860)
+        self.assertGreaterEqual(self.window.width(), 820)
         self.assertGreaterEqual(self.window.height(), 600)
 
     def test_long_project_name_remains_available_in_summary_tooltip(self):
@@ -135,24 +114,41 @@ class DesktopShellTests(unittest.TestCase):
 
         self.window.resize(900, 680)
         QApplication.processEvents()
-        self.assertTrue(self.window.project_summary.isHidden())
+        self.assertFalse(self.window.project_summary.isHidden())
         self.assertEqual(self.window.project_summary.toolTip(), project_name)
 
-    def test_layout_restores_full_navigation_and_context_panel(self):
+    def test_stage_change_updates_the_progress_without_exposing_other_stages(self):
         self.window.show()
-        self.window.resize(900, 680)
-        QApplication.processEvents()
-        self.assertTrue(self.window.context_panel.isHidden())
-
-        self.window.resize(1400, 850)
+        self.window.navigate("analysis")
         QApplication.processEvents()
 
-        self.assertFalse(self.window.context_panel.isHidden())
-        self.assertEqual(self.window.sidebar.width(), 238)
-        full_home = self.window.navigation_buttons["home"]
-        self.assertEqual(full_home.text(), "Inicio")
-        self.assertFalse(full_home.icon().isNull())
-        self.assertEqual(full_home.accessibleName(), "Inicio")
+        self.assertEqual(self.window.current_step, "analysis")
+        self.assertEqual(
+            self.window.progress_label.text(),
+            "Paso 4 de 7 · Definir análisis",
+        )
+        self.assertIs(
+            self.window.page_stack.currentWidget(),
+            self.window.pages["analysis"],
+        )
+        self.assertFalse(hasattr(self.window, "navigation_buttons"))
+
+    def test_history_and_settings_are_available_under_more(self):
+        labels = {action.text() for action in self.window.more_menu.actions()}
+
+        self.assertEqual(labels, {"Historial", "Configuración"})
+
+    def test_workspace_pages_share_central_margins_and_spacing(self):
+        for key, page in self.window.pages.items():
+            if key == "review":
+                continue
+            with self.subTest(page=key):
+                margins = page.layout().contentsMargins()
+                self.assertEqual(
+                    (margins.left(), margins.top(), margins.right(), margins.bottom()),
+                    PAGE_CONTENT_MARGINS,
+                )
+                self.assertEqual(page.layout().spacing(), PAGE_SECTION_SPACING)
 
     def test_all_data_tables_use_consistent_compact_readable_behavior(self):
         tables = [
@@ -181,9 +177,20 @@ class DesktopShellTests(unittest.TestCase):
         self.window.navigate("analysis")
 
         self.assertEqual(self.window.current_page, "analysis")
+        self.assertEqual(self.window.current_step, "analysis")
         self.assertIs(
             self.window.page_stack.currentWidget(),
             self.window.pages["analysis"],
+        )
+
+    def test_progress_indicator_is_not_a_navigation_control(self):
+        self.assertEqual(self.window.step_indicator.maximum(), 7)
+        self.assertEqual(self.window.step_indicator.value(), 1)
+        self.assertFalse(
+            any(
+                isinstance(widget, QPushButton)
+                for widget in self.window.step_indicator.findChildren(QPushButton)
+            )
         )
 
     def test_project_form_has_persistent_accessible_field_labels(self):
@@ -202,7 +209,7 @@ class DesktopShellTests(unittest.TestCase):
 
         self.assertFalse(page.empty_state.isHidden())
         self.assertTrue(page.project_list.isHidden())
-        self.assertIn("Crea tu primer proyecto", page.empty_state.text())
+        self.assertIn("Crea uno para empezar", page.empty_state.text())
 
         page.name_input.setText("Cartera mensual")
         page.create_project()
@@ -310,8 +317,9 @@ class DesktopShellTests(unittest.TestCase):
         page = self.window.pages["data"]
         page.set_project(None)
 
-        self.assertFalse(page.import_button.isEnabled())
-        self.assertIn("Selecciona un proyecto", page.empty_state.text())
+        self.assertTrue(page.import_button.isEnabled())
+        self.assertTrue(page.drop_zone.acceptDrops())
+        self.assertIn("archivos", page.empty_state.text().casefold())
 
     def test_settings_page_lists_and_confirms_restoration_of_valid_backup(self):
         page = self.window.pages["settings"]

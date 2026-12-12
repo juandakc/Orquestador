@@ -36,6 +36,7 @@ from core.platform.runtime_config import (
     RuntimeConfigStore,
 )
 from ui.table_style import configure_data_table
+from ui.theme import PAGE_CONTENT_MARGINS, PAGE_SECTION_SPACING
 
 
 logger = logging.getLogger(__name__)
@@ -160,8 +161,8 @@ class BackupsPage(QWidget):
         self._startup_backup_check_pending = True
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 24, 28, 28)
-        layout.setSpacing(12)
+        layout.setContentsMargins(*PAGE_CONTENT_MARGINS)
+        layout.setSpacing(PAGE_SECTION_SPACING)
 
         heading = QLabel("Respaldos locales")
         heading.setObjectName("sectionTitle")

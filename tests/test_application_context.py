@@ -28,6 +28,7 @@ class ApplicationContextTests(unittest.TestCase):
 
         self.assertIs(context.projects.database, context.database)
         self.assertIs(context.source_files.database, context.database)
+        self.assertIs(context.workflow_drafts.database, context.database)
         self.assertIs(context.config_store.database, context.database)
         self.assertIsInstance(context.dataset_preparation, DatasetPreparationService)
         self.assertIsInstance(context.analytics_engine, AnalysisEngine)
@@ -42,7 +43,7 @@ class ApplicationContextTests(unittest.TestCase):
         self.assertIs(context.ai_analysis_planner._gateway, context.ai_gateway)
         self.assertEqual(context.report_generator.output_root, self.paths.reports_dir)
         self.assertEqual(context.config, RuntimeConfig())
-        self.assertEqual(context.database.schema_version, 4)
+        self.assertEqual(context.database.schema_version, 5)
         self.assertTrue(self.paths.projects_dir.is_dir())
         self.assertTrue(self.paths.backups_dir.is_dir())
         self.assertTrue(self.paths.logs_dir.is_dir())

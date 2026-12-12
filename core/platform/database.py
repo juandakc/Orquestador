@@ -94,6 +94,16 @@ _MIGRATIONS = (
             "CREATE INDEX idx_report_artifacts_analysis_run ON report_artifacts(analysis_run_id)",
         ),
     ),
+    (
+        5,
+        (
+            """CREATE TABLE workflow_drafts (
+                id TEXT PRIMARY KEY CHECK(id = 'active'),
+                draft_json TEXT NOT NULL CHECK(length(draft_json) <= 524288),
+                updated_at TEXT NOT NULL
+            )""",
+        ),
+    ),
 )
 
 

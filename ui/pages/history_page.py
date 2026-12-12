@@ -21,6 +21,7 @@ from core.platform.work_history import (
 )
 from ui.table_style import configure_data_table
 from ui.error_messages import safe_error_message
+from ui.theme import PAGE_CONTENT_MARGINS, PAGE_SECTION_SPACING
 
 
 class HistoryPage(QWidget):
@@ -34,8 +35,8 @@ class HistoryPage(QWidget):
         self.report_artifacts = []
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 24, 28, 28)
-        layout.setSpacing(12)
+        layout.setContentsMargins(*PAGE_CONTENT_MARGINS)
+        layout.setSpacing(PAGE_SECTION_SPACING)
 
         heading = QLabel("Historial del proyecto")
         heading.setObjectName("sectionTitle")

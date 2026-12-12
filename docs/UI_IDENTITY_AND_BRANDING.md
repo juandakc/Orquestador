@@ -19,7 +19,9 @@ La ventana principal y sus elementos de navegación no deben:
 - Depender de `BrandProfile`, `BrandStyle` o de la configuración de branding de un proyecto.
 - Cambiar su apariencia al cambiar la empresa o el perfil corporativo seleccionado.
 
-La identidad del producto debe ser sobria, clara, accesible y consistente. La inspiración Apple Design se interpreta como principios de claridad, respuesta inmediata, control del usuario, consistencia espacial y simplicidad; no como copia literal de componentes ni como adopción de tecnologías web.
+La identidad del producto es sobria, clara, accesible y consistente. El dashboard de Ollama es una referencia exclusivamente estética: superficies blancas, navegación lateral sencilla, selección gris clara, iconos lineales monocromáticos y jerarquía tipográfica discreta. Orquestador conserva su nombre y contenido, no incorpora marcas ni textos de Ollama, y adapta esa composición al análisis empresarial. Las acciones principales son negras, las secundarias blancas con borde gris y los estados reservan colores discretos para significado semántico.
+
+La tipografía de interfaz prefiere SF Pro Text cuando está instalada; en Windows usa Segoe UI y, si no está disponible, la fuente general de Qt. La aplicación no empaqueta fuentes propietarias de Apple. Esta selección sigue la recomendación de priorizar la fuente del sistema y mantiene el fallback multiplataforma.
 
 ## Branding de clientes
 
@@ -50,22 +52,27 @@ La interfaz se implementa en PySide6 y debe:
 - Usar movimiento solo cuando explique una transición o ayude a orientar; respetar la preferencia de movimiento reducido cuando esté disponible.
 - Resistir datos largos, vacíos, extremos y tablas con muchas filas sin perder legibilidad ni acceso a acciones.
 
-## Comportamiento responsive implementado en el shell
+## Flujo de trabajo guiado
 
-La ventana principal aplica estos puntos de adaptación en función del ancho disponible:
+La ventana principal presenta un único recorrido secuencial, en lugar de exponer todas las áreas como navegación primaria:
 
-- Desde 1240 px: muestra navegación completa, workspace y panel contextual.
-- Entre 980 px y 1239 px: oculta el panel contextual para priorizar el área de trabajo.
-- Por debajo de 980 px: reduce la barra lateral a navegación con iconos, oculta el pie y sustituye el nombre de producto por un monograma; conserva tooltips y nombres accesibles. También oculta el resumen de proyecto de la barra superior.
-- El tamaño mínimo inicial de la ventana es 860 × 600 px.
-- El workspace está contenido en un área desplazable, con desplazamiento vertical y horizontal cuando el contenido lo requiere.
-- El diálogo de preparación permite desplazamiento del contenido, mantiene las acciones principales fuera del área desplazable y admite un tamaño mínimo de 760 × 560 px.
+1. Comenzar: seleccionar un trabajo existente o crear uno.
+2. Archivos: agregar y seleccionar los datos del trabajo.
+3. Revisar: inspeccionar el archivo, preparar el dataset y confirmar sus mappings.
+4. Análisis: describir la solicitud y ejecutar el análisis.
+5. Resultados: revisar la salida y el estado de auditoría antes de avanzar.
+6. Informe: previsualizar y aprobar el entregable.
+7. Finalizar: confirmar que el informe quedó registrado.
 
-Estos puntos son el primer nivel de adaptación del shell, no una certificación de que todas las pantallas estén terminadas para cualquier tamaño o densidad DPI. Cada pantalla y sus tablas, formularios y estados vacíos deben seguir pasando pruebas con contenido largo y ventanas pequeñas.
+El encabezado muestra etapa, instrucción breve y progreso no interactivo. Las acciones «Atrás» y «Continuar» permanecen en el pie; «Continuar» solo se habilita cuando se cumplen las condiciones de la etapa, incluyendo la preparación confirmada, un resultado reportable y un informe disponible. Historial y Configuración permanecen accesibles en «Más» y se abren dentro de la misma ventana. No existe una barra lateral con todas las etapas.
+
+El contenido del trabajo se guarda automáticamente en la base local, con un borrador activo versionado y un máximo de 512 KiB. Al reiniciar, se recuperan el proyecto, archivo, etapa y estado disponible de preparación/análisis/informe. El sistema no reconstruye una ejecución auditada guardada desde el borrador: si el progreso estaba en Resultados o Informe, vuelve a Análisis con la solicitud guardada, y la ejecución previa sigue disponible en Historial. Los fallos al leer o guardar el borrador muestran un mensaje seguro; no reemplazan los registros históricos ni los archivos administrados. «Iniciar otro trabajo» limpia solo el borrador activo.
+
+El workspace central es desplazable y usa tokens compartidos de color, tipografía, márgenes y espaciado desde `ui/theme.py`. La ventana tiene un tamaño mínimo de 820 × 600 px; la preparación embebida comparte el área de trabajo y sus acciones usan el pie común. Esto es comportamiento responsive básico, no certificación para cada escala DPI o tamaño. Deben probarse las pantallas, tablas, formularios y estados vacíos con contenido largo y ventanas pequeñas.
 
 ## Consistencia de tablas y navegación
 
-Los accesos de navegación conservan etiquetas e iconos en el modo amplio. En modo compacto, muestran iconos reconocibles, tooltips y nombres accesibles para tecnologías de asistencia; no se sustituyen por abreviaturas ambiguas.
+El recorrido principal no depende de iconos ni de una barra lateral; el progreso es informativo y no permite saltar etapas incompletas. Historial y Configuración se agrupan en el menú «Más». Los accesos de navegación de páginas secundarias conservan nombres accesibles.
 
 Las tablas de análisis, BI, historial, respaldos y preparación comparten un comportamiento de lectura: filas alternadas, sin cuadrícula decorativa, encabezado vertical oculto y desplazamiento suave en ambos ejes. En ventanas estrechas, las columnas pueden desplazarse horizontalmente en lugar de comprimir el texto hasta volverlo ilegible.
 
@@ -87,24 +94,24 @@ Las skills `apple-design`, `emil-design-eng`, `break-ui` y `prototype` orientan,
 
 Estado de la revisión automatizada en la cadena de implementación PR #35–#42. Esta matriz registra cobertura y pendientes; no sustituye la validación manual de la aplicación ejecutándose en Windows.
 
-| Pantalla | Cobertura automatizada disponible | Revisión manual pendiente |
+| Etapa o sección | Cobertura automatizada disponible | Revisión manual pendiente |
 |---|---|---|
-| Inicio | Navegación, métricas y estado de proyecto desde el shell. | Verificar jerarquía visual y tarjetas con nombres/datos extensos. |
-| Proyectos | Etiquetas persistentes, nombres accesibles, creación y estado vacío. | Revisar distribución en 860 × 600 px, navegación por teclado y nombres muy largos. |
-| Datos | Estado sin proyecto, lista de fuentes, importación protegida, tooltips de nombres largos y diálogo de preparación desplazable. | Probar CSV/XLSX/XLSM reales, hojas múltiples, encabezados extensos y tablas grandes. |
-| Análisis | Bloqueo sin dataset preparado, planificación IA revisable, etiqueta accesible de solicitud, filtros, métricas, cálculo y auditoría. | Revisar tablas dinámicas estrechas, muchas métricas/filtros, solicitudes extensas y advertencias largas. |
-| Informes | Bloqueo sin análisis auditado, hechos/limitaciones, vista previa, apertura y aprobación explícita; cambiar formato invalida la vista previa. | Revisar informes con muchos indicadores, títulos largos y cada formato de salida en escritorio. |
-| Historial | Estado sin proyecto y sin actividad, detalle de ejecución, SHA-256 y verificación de integridad antes de abrir un informe. | Probar proyectos con muchos registros, nombres largos, informes ausentes y fallos del visor del sistema. |
-| Configuración | Descubrimiento local de Ollama, validación de modelo, IA local desactivada, estados de error y operaciones de respaldo/restauración. | Probar ausencia de Ollama, catálogo grande, respaldos grandes, restauración real y cierre durante operaciones. |
+| Comenzar | Creación/selección de trabajo, habilitación de avance y retención de selección al volver. | Revisar legibilidad con nombres largos y navegación por teclado. |
+| Archivos | Importación, selección de archivo y gating de avance. | Probar CSV/XLSX/XLSM reales, listas largas y nombres extensos. |
+| Revisar | Preparación embebida, confirmación de mappings y desbloqueo condicional de Análisis. | Probar hojas múltiples, encabezados extensos, tablas grandes y ventanas pequeñas. |
+| Análisis y Resultados | Solicitud recuperable, opciones avanzadas plegadas, ejecución, auditoría y gating del informe. | Revisar tablas estrechas, solicitudes extensas, advertencias largas y repetición tras reanudar. |
+| Informe y Finalizar | Datos de informe recuperables, aprobación, registro histórico y confirmación de salida. | Revisar informes con muchos indicadores, títulos largos y cada formato de salida. |
+| Historial | Detalle de ejecución, SHA-256 y verificación de integridad antes de abrir un informe; disponible desde «Más». | Probar proyectos con muchos registros, nombres largos, informes ausentes y fallos del visor. |
+| Configuración | Descubrimiento local de Ollama, validación de modelo, IA local desactivada y operaciones de respaldo/restauración; disponible desde «Más». | Probar ausencia de Ollama, catálogo grande, respaldos grandes, restauración real y cierre durante operaciones. |
 
 ### Pruebas manuales obligatorias antes de declarar terminada la interfaz
 
 1. Ejecutar la aplicación en Windows con escalado DPI del 100 %, 125 % y 150 %.
-2. Revisar tamaños de ventana de 860 × 600, 980 px de ancho, 1239 px, 1240 px y 1440 px.
+2. Revisar tamaños de ventana de 820 × 600, 980 px de ancho y 1440 px; comprobar que las acciones del pie y el contenido desplazable sigan disponibles.
 3. Recorrer con teclado todas las pantallas, formularios, tablas, diálogos, botones y estados de foco.
 4. Confirmar con un lector de pantalla que los controles editables tienen nombres y contexto comprensibles.
 5. Probar contenido vacío, una fila, muchas filas, nombres de archivo/proyecto largos, títulos largos y textos de advertencia extensos.
-6. Completar el flujo de extremo a extremo: importar → preparar → confirmar mappings → analizar → auditar → construir BI → previsualizar → aprobar → consultar historial → respaldar y restaurar.
+6. Completar el flujo de extremo a extremo: comenzar → importar → preparar → confirmar mappings → analizar → auditar → construir BI → previsualizar → aprobar → finalizar → consultar historial → respaldar y restaurar.
 7. Confirmar que los originales no cambian y que las advertencias o errores no muestran rutas absolutas ni detalles internos.
 
 **Criterio de cierre:** las pruebas automatizadas actuales respaldan los contratos y estados principales, pero la UI no debe declararse finalizada hasta completar esta revisión manual y registrar cualquier incidencia con su prueba de regresión.

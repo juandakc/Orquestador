@@ -26,6 +26,7 @@ from core.reporting.errors import (
 from core.reporting.models import ReportFormat
 from ui.table_style import configure_data_table
 from ui.error_messages import safe_error_message
+from ui.theme import PAGE_CONTENT_MARGINS, PAGE_SECTION_SPACING
 
 
 REPORT_FORMATS = {
@@ -40,6 +41,7 @@ class ReportsPage(QWidget):
     """Solo genera informes desde BI verificado y exige abrir/revisar el borrador."""
 
     report_finalized = Signal(object)
+    draft_changed = Signal()
 
     def __init__(self, business_intelligence_engine, report_generator, parent=None):
         super().__init__(parent)
@@ -52,8 +54,8 @@ class ReportsPage(QWidget):
         self.artifact = None
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 24, 28, 28)
-        layout.setSpacing(12)
+        layout.setContentsMargins(*PAGE_CONTENT_MARGINS)
+        layout.setSpacing(PAGE_SECTION_SPACING)
 
         title = QLabel("Inteligencia de negocio e informes")
         title.setObjectName("sectionTitle")
@@ -72,6 +74,7 @@ class ReportsPage(QWidget):
         self.build_insights_button = QPushButton("Construir hechos y limitaciones")
         self.build_insights_button.setObjectName("primaryButton")
         self.build_insights_button.setEnabled(False)
+        self.build_insights_button.hide()
         layout.addWidget(self.build_insights_button)
 
         layout.addWidget(QLabel("Hechos verificados"))
@@ -102,6 +105,7 @@ class ReportsPage(QWidget):
 
         self.preview_button = QPushButton("Generar vista previa")
         self.preview_button.setEnabled(False)
+        self.preview_button.hide()
         layout.addWidget(self.preview_button)
 
         self.preview_label = QLabel("Vista previa: no generada")
@@ -110,6 +114,7 @@ class ReportsPage(QWidget):
         preview_actions = QHBoxLayout()
         self.open_preview_button = QPushButton("Abrir vista previa")
         self.open_preview_button.setEnabled(False)
+        self.open_preview_button.hide()
         preview_actions.addWidget(self.open_preview_button)
         preview_actions.addStretch(1)
         layout.addLayout(preview_actions)
@@ -126,6 +131,8 @@ class ReportsPage(QWidget):
         self.finalize_button.setEnabled(False)
         self.open_artifact_button = QPushButton("Abrir informe final")
         self.open_artifact_button.setEnabled(False)
+        self.finalize_button.hide()
+        self.open_artifact_button.hide()
         final_actions.addWidget(self.finalize_button)
         final_actions.addWidget(self.open_artifact_button)
         layout.addLayout(final_actions)
@@ -148,6 +155,27 @@ class ReportsPage(QWidget):
         self.open_artifact_button.clicked.connect(self.open_artifact)
         self.title_input.textChanged.connect(self._invalidate_preview)
         self.format_combo.currentIndexChanged.connect(self._invalidate_preview)
+        self.title_input.textChanged.connect(self._emit_draft_changed)
+        self.format_combo.currentTextChanged.connect(self._emit_draft_changed)
+
+    def draft_state(self):
+        return {
+            "title": self.title_input.text(),
+            "format": self.format_combo.currentText(),
+        }
+
+    def restore_draft_state(self, state):
+        if not isinstance(state, dict):
+            return
+        title = state.get("title")
+        if isinstance(title, str) and len(title) <= 200:
+            self.title_input.setText(title)
+        report_format = state.get("format")
+        if isinstance(report_format, str) and report_format in REPORT_FORMATS:
+            self.format_combo.setCurrentText(report_format)
+
+    def _emit_draft_changed(self, *_):
+        self.draft_changed.emit()
 
     def set_workflow_result(self, workflow_result):
         """Recibe el último resultado del análisis; cualquier nueva ejecución invalida lo previo."""

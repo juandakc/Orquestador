@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import dataclass
+import re
 
 from .reader import RawSheet
 
@@ -69,11 +70,23 @@ class HeaderDetector:
             sum(not cls._is_empty(value) for value in following_row) >= 2
             for following_row in sheet.rows[index + 1 :]
         )
+        data_like_ratio = sum(
+            isinstance(value, str)
+            and bool(
+                re.fullmatch(r"[+-]?\d[\d.,]*", value.strip())
+                or re.fullmatch(
+                    r"\d{1,4}[-/]\d{1,2}[-/]\d{1,4}",
+                    value.strip(),
+                )
+            )
+            for value in values
+        ) / len(values)
         score = (
             0.50 * uniqueness_ratio
             + 0.25 * text_ratio
             + 0.15 * coverage
             + 0.10 * float(has_data_below)
+            - 0.20 * data_like_ratio
         )
         row_number = sheet.row_numbers[index] if index < len(sheet.row_numbers) else index + 1
         return HeaderCandidate(
@@ -107,7 +120,7 @@ class HeaderDetector:
             )
 
         best = candidates[0]
-        ambiguous = len(candidates) > 1 and (best.score - candidates[1].score) < 0.08
+        ambiguous = len(candidates) > 1 and (best.score - candidates[1].score) < 0.05
         if best.score >= 0.95 and not ambiguous and not best.duplicate_values:
             confidence = "high"
         elif best.score >= 0.80 and not ambiguous and not best.duplicate_values:

@@ -1,11 +1,13 @@
 import unittest
 
 from core.ingestion.dataset import Dataset, DatasetColumn, DatasetRow
+from core.ingestion.profiling import DatasetProfiler
 from core.ingestion.semantic_mapping import (
     ColumnMapping,
     MappingValidator,
     PaymentStatus,
     PaymentStatusCatalog,
+    SemanticMappingSuggester,
 )
 
 
@@ -109,6 +111,40 @@ class MappingValidatorTests(unittest.TestCase):
         result = self.validator.validate(self.dataset, mappings)
 
         self.assertTrue(result.valid)
+
+
+class SemanticMappingSuggesterTests(unittest.TestCase):
+    def test_iva_without_tax_context_is_only_a_low_confidence_proposal(self):
+        dataset = Dataset(
+            source_name="iva.xlsx",
+            source_format="xlsx",
+            source_sha256="b" * 64,
+            sheet_name="Datos",
+            header_row_number=1,
+            columns=(
+                DatasetColumn("column_0001", 1, "IVA", "IVA", True, False),
+                DatasetColumn("column_0002", 2, "Referencia", "Referencia", True, False),
+            ),
+            rows=(
+                DatasetRow(2, ("19.000", "A-1"), 2, False),
+                DatasetRow(3, ("20.000", "A-2"), 2, False),
+            ),
+            warnings=(),
+        )
+
+        suggestions = SemanticMappingSuggester.suggest(
+            dataset,
+            DatasetProfiler().profile(dataset),
+        )
+        iva = suggestions[0]
+
+        self.assertTrue(iva.requires_confirmation)
+        self.assertEqual(iva.mapping.semantic_name, "iva")
+        self.assertEqual(iva.mapping.semantic_type, "number")
+        self.assertEqual(iva.confidence, "baja")
+        self.assertIn("confirmar si es impuesto", iva.interpretation)
+        self.assertIn("abreviada IVA", iva.reason)
+        self.assertIsNone(iva.mapping.currency)
 
 
 if __name__ == "__main__":

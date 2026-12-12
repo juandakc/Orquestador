@@ -52,6 +52,24 @@ class WorkbookReaderTests(unittest.TestCase):
         self.assertEqual(workbook.sheets[0].rows[1], ("José", "120"))
         self.assertTrue(any("Windows-1252" in warning for warning in workbook.warnings))
 
+    def test_html_xls_export_reads_the_largest_table(self):
+        source = self.root / "export.xls"
+        source.write_text(
+            "<html><body>"
+            "<table><tr><td>Documento</td><td>Folio</td></tr>"
+            "<tr><td>FACTURA</td><td>11060</td></tr></table>"
+            "</body></html>",
+            encoding="utf-8",
+        )
+
+        workbook = self.reader.read(source)
+
+        self.assertEqual(workbook.source_format, "xls")
+        sheet = workbook.sheets[0]
+        self.assertEqual(sheet.rows[0], ("Documento", "Folio"))
+        self.assertEqual(sheet.rows[1], ("FACTURA", "11060"))
+        self.assertTrue(any("exportación HTML" in warning for warning in workbook.warnings))
+
     def test_csv_preserves_ragged_rows_without_padding_or_discarding_values(self):
         source = self.root / "irregular.csv"
         source.write_text("A,B,C\n1,2\n3,4,5,6\n", encoding="utf-8")

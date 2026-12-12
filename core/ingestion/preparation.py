@@ -83,6 +83,14 @@ class DatasetPreparationService:
         self._quality_analyzer = quality_analyzer or DataQualityAnalyzer()
         self._mapping_validator = mapping_validator or MappingValidator()
 
+    def validate_mappings(
+        self,
+        dataset: Dataset,
+        mappings: tuple[ColumnMapping, ...],
+    ) -> MappingValidation:
+        """Valida decisiones de mapping sin volver a leer o modificar la fuente."""
+        return self._mapping_validator.validate(dataset, mappings)
+
     def prepare(
         self,
         source_path: Path,
@@ -136,7 +144,10 @@ class DatasetPreparationService:
         )
         if source_display_name is not None:
             source_sheets = workbook.sheets
-            if workbook.source_format.casefold() in {"csv", "txt"} and len(source_sheets) == 1:
+            if (
+                workbook.source_format.casefold() in {"csv", "txt", "xls"}
+                and len(source_sheets) == 1
+            ):
                 source_sheets = (
                     replace(source_sheets[0], name=Path(source_display_name).stem),
                 )

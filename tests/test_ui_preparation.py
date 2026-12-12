@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
+import openpyxl
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QScrollArea
@@ -69,23 +71,230 @@ class PreparationDialogTests(unittest.TestCase):
         self.assertNotIn(marker, self.dialog.status_label.text())
         self.assertIn("No se pudo inspeccionar", self.dialog.status_label.text())
 
-    def test_inspection_and_dataset_build_require_explicit_sheet_and_header(self):
+    def test_single_sheet_is_selected_and_preview_uses_real_source_values(self):
+        source_bytes = self.context.source_files.path_for(self.source_file).read_bytes()
+
         self.dialog.inspect_source()
 
         self.assertEqual(self.dialog.sheet_combo.count(), 1)
-        self.assertIsNone(self.dialog.preparation_result.dataset)
-        self.assertFalse(self.dialog.build_button.isEnabled())
-
-        self.dialog.sheet_combo.setCurrentIndex(0)
-        self.assertIsNone(self.dialog.build_dataset())
-        self.assertIsNone(self.dialog.preparation_result.dataset)
-        self.dialog.header_row_spin.setValue(1)
-        self.dialog.build_dataset()
-
-        self.assertEqual(self.dialog.preparation_result.status.value, "mapping_required")
+        self.assertTrue(self.dialog.sheet_combo.isHidden())
+        self.assertEqual(self.dialog.preparation_result.selected_sheet_name, "pagos")
         self.assertEqual(self.dialog.preparation_result.dataset.row_count, 2)
-        self.assertIn("2 filas", self.dialog.profile_label.text())
-        self.assertEqual(self.dialog.mapping_table.rowCount(), 2)
+        self.assertEqual(self.dialog.preview_table.horizontalHeaderItem(0).text(), "Estado de pago")
+        self.assertEqual(self.dialog.preview_table.item(0, 0).text(), "Pagadas")
+        self.assertEqual(self.dialog.preview_table.item(0, 1).text(), "150000")
+        self.assertIn("3 filas", self.dialog.file_summary.text())
+        self.assertTrue(self.dialog.can_continue)
+        self.assertTrue(self.dialog.advanced_panel.isHidden())
+        self.assertEqual(
+            self.context.source_files.path_for(self.source_file).read_bytes(),
+            source_bytes,
+        )
+
+    def test_ambiguous_header_requires_confirmation_before_continue(self):
+        source = Path(self.temp_dir.name) / "ambiguous.csv"
+        source.write_text(
+            "Norte,Centro,Sur\nAna,Luis,Marta\nPedro,Sara,Juan\n",
+            encoding="utf-8",
+        )
+        self.source_file = self.context.source_files.register_source_file(
+            self.project.id, source
+        )
+        self.dialog.close()
+        self.dialog = PreparationDialog(
+            self.context.dataset_preparation,
+            self.context.source_files,
+            self.source_file,
+        )
+        self.addCleanup(self.dialog.close)
+
+        self.dialog.inspect_source()
+
+        self.assertFalse(self.dialog.header_confirmation.isHidden())
+        self.assertIn("No estamos completamente seguros", self.dialog.header_ambiguity_label.text())
+        self.assertEqual(self.dialog.interpretation_label.text(), "Revisión pendiente.")
+        self.assertFalse(self.dialog.can_continue)
+        self.dialog.header_confirmation.setChecked(True)
+        self.assertTrue(self.dialog.can_continue)
+
+    def test_multiple_sheets_recommend_data_and_discard_preview_when_sheet_has_no_header(self):
+        source = Path(self.temp_dir.name) / "libro.xlsx"
+        workbook = openpyxl.Workbook()
+        notes = workbook.active
+        notes.title = "Notas"
+        notes.append(["Solo una nota"])
+        data = workbook.create_sheet("Datos")
+        data.append(["Cliente", "Saldo"])
+        data.append(["Ana", 125])
+        workbook.save(source)
+        workbook.close()
+        self.source_file = self.context.source_files.register_source_file(
+            self.project.id, source
+        )
+        self.dialog.close()
+        self.dialog = PreparationDialog(
+            self.context.dataset_preparation,
+            self.context.source_files,
+            self.source_file,
+        )
+        self.addCleanup(self.dialog.close)
+
+        self.dialog.inspect_source()
+
+        self.assertEqual(self.dialog.sheet_combo.count(), 2)
+        self.assertFalse(self.dialog.sheet_combo.isHidden())
+        self.assertEqual(self.dialog.sheet_combo.currentData(), "Datos")
+        self.assertEqual(self.dialog.preview_table.item(0, 0).text(), "Ana")
+        notes_index = self.dialog.sheet_combo.findData("Notas")
+        self.dialog.sheet_combo.setCurrentIndex(notes_index)
+        self.assertEqual(self.dialog.preview_table.rowCount(), 0)
+        self.assertFalse(self.dialog.can_continue)
+
+    def test_header_change_clears_previous_preview_and_disables_continue(self):
+        self.dialog.inspect_source()
+        self.assertTrue(self.dialog.can_continue)
+        self.assertGreater(self.dialog.preview_table.rowCount(), 0)
+
+        self.dialog.header_row_spin.setValue(0)
+
+        self.assertEqual(self.dialog.preview_table.rowCount(), 0)
+        self.assertFalse(self.dialog.can_continue)
+        self.dialog.header_row_spin.setValue(1)
+        self.assertGreater(self.dialog.preview_table.rowCount(), 0)
+
+    def test_ambiguous_numeric_mapping_needs_user_resolution(self):
+        source = Path(self.temp_dir.name) / "montos.csv"
+        source.write_text(
+            "Importe,Referencia\n395.640,F-1\n1.000.000,F-2\n",
+            encoding="utf-8",
+        )
+        self.source_file = self.context.source_files.register_source_file(
+            self.project.id, source
+        )
+        self.dialog.close()
+        self.dialog = PreparationDialog(
+            self.context.dataset_preparation,
+            self.context.source_files,
+            self.source_file,
+        )
+        self.addCleanup(self.dialog.close)
+
+        self.dialog.inspect_source()
+
+        self.assertFalse(self.dialog.can_continue)
+        self.assertEqual(
+            self.dialog.ambiguous_mapping_label.text(),
+            "Necesitamos confirmar algunos datos",
+        )
+        self.assertTrue(self.dialog.interpretation_label.isHidden())
+        self.assertIn("column_0001", self.dialog._ambiguous_controls)
+        self.assertIn("Importe", self.dialog._ambiguous_controls["column_0001"]["proposal"].text())
+        self.dialog.advanced_toggle.click()
+        self.assertFalse(self.dialog.advanced_panel.isHidden())
+        choice = self.dialog._ambiguous_controls["column_0001"]["choice"]
+        choice.setCurrentIndex(choice.findData("text"))
+        self.assertEqual(self.dialog.mapping_table.cellWidget(0, 2).currentText(), "text")
+        self.assertFalse(self.dialog.can_continue)
+        choice.setCurrentIndex(choice.findData("suggested"))
+        self.assertEqual(self.dialog.mapping_table.cellWidget(0, 2).currentText(), "number")
+        self.dialog._ambiguous_controls["column_0001"]["confirmation"].setChecked(True)
+        self.assertTrue(self.dialog.can_continue)
+        self.assertTrue(self.dialog.ambiguous_section.isHidden())
+        self.dialog.confirm_interpretation()
+        self.assertTrue(self.dialog.preparation_result.ready_for_semantic_analysis)
+
+    def test_six_financial_and_contact_columns_require_individual_confirmation(self):
+        source = Path(self.temp_dir.name) / "facturas.xlsx"
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet.title = "Facturas"
+        sheet.append(("Celular", "Neto", "IVA", "Total", "Pagado", "Por Pagar"))
+        sheet.append((951234567, 100000, 19000, 119000, 100000, 19000))
+        sheet.append(("+56 9 8765 4321", "100.000", "19.000", "119.000", "100.000", "19.000"))
+        workbook.save(source)
+        workbook.close()
+        self.source_file = self.context.source_files.register_source_file(
+            self.project.id, source
+        )
+        self.dialog.close()
+        self.dialog = PreparationDialog(
+            self.context.dataset_preparation,
+            self.context.source_files,
+            self.source_file,
+        )
+        self.addCleanup(self.dialog.close)
+
+        original_bytes = self.context.source_files.path_for(self.source_file).read_bytes()
+        self.dialog.inspect_source()
+
+        expected = ("Celular", "Neto", "IVA", "Total", "Pagado", "Por Pagar")
+        self.assertEqual(
+            tuple(
+                self.dialog.preparation_result.dataset.columns[control["row"]].display_label
+                for control in self.dialog._ambiguous_controls.values()
+            ),
+            expected,
+        )
+        self.assertEqual(len(self.dialog._ambiguous_controls), 6)
+        self.assertFalse(self.dialog.can_continue)
+        self.assertEqual(
+            self.dialog.mapping_table.cellWidget(0, 3).currentText(),
+            "identifier",
+        )
+        self.assertEqual(
+            self.dialog.mapping_table.cellWidget(0, 2).currentText(),
+            "identifier",
+        )
+
+        expected_names = {
+            "Celular": ("celular", "identifier", "identifier"),
+            "Neto": ("neto", "number", "measure"),
+            "IVA": ("iva", "number", "measure"),
+            "Total": ("total", "number", "measure"),
+            "Pagado": ("pagado", "number", "measure"),
+            "Por Pagar": ("por_pagar", "number", "measure"),
+        }
+        mappings = self.dialog._collect_mappings(approve_suggestions=True)
+        by_source = {
+            column.display_label: mapping
+            for column, mapping in zip(
+                self.dialog.preparation_result.dataset.columns,
+                mappings,
+            )
+        }
+        for label, (semantic_name, semantic_type, role) in expected_names.items():
+            mapping = by_source[label]
+            self.assertEqual(mapping.semantic_name, semantic_name)
+            self.assertEqual(mapping.semantic_type, semantic_type)
+            self.assertEqual(mapping.role, role)
+            self.assertIsNone(mapping.currency)
+            controls = self.dialog._ambiguous_controls[mapping.column_id]
+            self.assertIn("Confianza", controls["proposal"].text())
+            self.assertFalse(controls["widget"].isHidden())
+            controls["confirmation"].setChecked(True)
+
+        self.assertTrue(self.dialog.can_continue)
+        result = self.dialog.confirm_interpretation()
+        self.assertTrue(result.ready_for_semantic_analysis)
+        self.assertTrue(all(mapping.confirmed_by_user for mapping in result.column_mappings))
+        self.assertEqual(
+            self.context.source_files.path_for(self.source_file).read_bytes(),
+            original_bytes,
+        )
+
+        saved_state = self.dialog.draft_state()
+        restored = PreparationDialog(
+            self.context.dataset_preparation,
+            self.context.source_files,
+            self.source_file,
+        )
+        self.addCleanup(restored.close)
+        restored.restore_draft_state(saved_state)
+        self.assertTrue(restored.preparation_result.ready_for_semantic_analysis)
+        self.assertEqual(
+            tuple(mapping.semantic_name for mapping in restored.preparation_result.column_mappings),
+            ("celular", "neto", "iva", "total", "pagado", "por_pagar"),
+        )
 
     def test_mapping_is_not_confirmed_until_user_checks_each_column(self):
         self.dialog.inspect_source()

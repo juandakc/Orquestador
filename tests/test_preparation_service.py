@@ -37,6 +37,23 @@ class DatasetPreparationServiceTests(unittest.TestCase):
         self.assertIsNone(result.profile)
         self.assertIsNone(result.quality_report)
 
+    def test_html_xls_uses_the_uploaded_display_name_for_its_sheet(self):
+        source = Path(self.temp_dir.name) / "managed-id.xls"
+        source.write_text(
+            "<html><body><table>"
+            "<tr><td>Cuenta</td><td>Saldo</td></tr>"
+            "<tr><td>Caja</td><td>100</td></tr>"
+            "</table></body></html>",
+            encoding="utf-8",
+        )
+
+        result = self.service.prepare(
+            source,
+            source_display_name="cartera.xls",
+        )
+
+        self.assertEqual(result.sheets[0].name, "cartera")
+
     def test_explicit_sheet_and_header_build_profile_and_quality_report(self):
         result = self.service.prepare(
             self.source,
