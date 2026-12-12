@@ -270,6 +270,32 @@ class ConversationWindowTests(unittest.TestCase):
         self.assertEqual(saved.status, "complete")
         self.assertEqual(saved.analysis_run_id, self.window.current_analysis_run_id)
         self.assertIn("Hechos verificados", saved.content)
+
+        self.window._on_conversation_action(assistant.id, "generate_report")
+        reports = self.window.pages["reports"]
+        self.assertEqual(
+            self.window._conversation_operation["stage"],
+            "review_report",
+        )
+        self.assertIsNotNone(reports.preview)
+
+        def mark_preview_opened():
+            reports.preview_opened = True
+            return True
+
+        with patch.object(reports, "open_preview", side_effect=mark_preview_opened):
+            self.window._on_conversation_action(assistant.id, "open_preview")
+        self.window._on_conversation_action(assistant.id, "approve_report")
+
+        finalized = self.context.conversations.get_message(assistant.id)
+        self.assertEqual(self.window._conversation_operation["stage"], "completed")
+        self.assertEqual(finalized.status, "complete")
+        self.assertEqual(finalized.analysis_run_id, self.window.current_analysis_run_id)
+        self.assertIsNotNone(finalized.report_artifact_id)
+        report_path = self.context.work_history.verify_report_path(
+            finalized.report_artifact_id
+        )
+        self.assertTrue(report_path.is_file())
         self.window._set_chat_busy(False)
 
     def test_failed_or_missing_audit_never_offers_report_generation(self):
