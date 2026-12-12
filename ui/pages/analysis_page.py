@@ -103,6 +103,7 @@ class AnalysisPage(QWidget):
     plan_ready = Signal(object)
     plan_invalidated = Signal()
     planning_finished = Signal()
+    request_changed = Signal()
 
     def __init__(self, analysis_workflow, parent=None, *, ai_planner=None):
         super().__init__(parent)
@@ -181,6 +182,7 @@ class AnalysisPage(QWidget):
         self.plan_preview.setPlaceholderText("La propuesta revisable aparecerá aquí.")
         self.plan_preview.hide()
         self.approve_plan_button.hide()
+        self.generate_plan_button.hide()
         plan_layout.addWidget(self.plan_preview)
         layout.addWidget(plan_box)
 
@@ -266,6 +268,9 @@ class AnalysisPage(QWidget):
         self.generate_plan_button.clicked.connect(self.propose_ai_plan)
         self.approve_plan_button.clicked.connect(self.approve_ai_plan)
         self.plan_request_input.textChanged.connect(self._invalidate_ai_plan)
+        self.plan_request_input.textChanged.connect(
+            lambda: self.request_changed.emit()
+        )
         self.group_combo.currentIndexChanged.connect(self._update_grand_total_state)
         self.manual_toggle.toggled.connect(self._toggle_manual_options)
 
@@ -478,7 +483,7 @@ class AnalysisPage(QWidget):
         self.ai_plan = plan
         self.plan_preview.setPlainText(self._format_plan(plan))
         self.plan_preview.show()
-        self.approve_plan_button.setVisible(plan.is_executable)
+        self.approve_plan_button.hide()
         self.approve_plan_button.setEnabled(plan.is_executable)
         self.plan_ready.emit(plan)
         if plan.clarification_questions:
