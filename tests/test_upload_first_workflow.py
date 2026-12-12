@@ -189,6 +189,46 @@ class UploadFirstWorkflowTests(unittest.TestCase):
         )
         self.assertTrue(review.confirm_all_checkbox.isEnabled())
 
+    def test_global_continue_button_drives_structure_and_mapping_confirmation(self):
+        source = Path(self.temp_dir.name) / "Cartera.csv"
+        source.write_text(
+            "Estado de pago,Importe\nPagadas,150000\nPor Pagar,50000\n",
+            encoding="utf-8",
+        )
+        self.window.pages["data"].import_source_file(source)
+
+        self.window.continue_button.click()
+        review = self.window.pages["data"].preparation_dialog
+        self.assertEqual(self.window.workflow_step, 1)
+        self.assertEqual(self.window.continue_button.text(), "Generar vista previa")
+
+        self.window.continue_button.click()
+        self.assertEqual(self.window.workflow_step, 2)
+        self.assertEqual(
+            self.window.continue_button.text(),
+            "Confirmar columnas y continuar",
+        )
+
+        review.confirm_all_checkbox.setChecked(True)
+        self.window.continue_button.click()
+
+        self.assertEqual(self.window.current_page, "analysis")
+        self.assertEqual(self.window.workflow_step, 3)
+        self.assertTrue(self.window.current_preparation.ready_for_semantic_analysis)
+        self.assertEqual(self.window.workflow_progress.value(), 4)
+
+    def test_non_reportable_analysis_stays_in_results_and_blocks_report_step(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        self.window.current_page = "analysis"
+        with patch.object(self.window.pages["reports"], "set_workflow_result"):
+            self.window._on_analysis_completed(SimpleNamespace(reportable=False))
+
+        self.assertEqual(self.window.workflow_step, 5)
+        self.assertEqual(self.window.workflow_progress.value(), 6)
+        self.assertFalse(self.window.continue_button.isEnabled())
+
     def test_continue_opens_preparation_from_upload_stage(self):
         source = Path(self.temp_dir.name) / "Cartera.csv"
         source.write_text("Estado,Importe\nPagadas,100\n", encoding="utf-8")
