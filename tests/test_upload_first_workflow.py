@@ -29,7 +29,7 @@ class UploadFirstWorkflowTests(unittest.TestCase):
     def test_application_starts_on_file_upload_without_project_form(self):
         self.assertEqual(self.window.current_page, "data")
         self.assertEqual(self.window.page_title.text(), "Cargar información")
-        self.assertEqual(self.window.workflow_progress.maximum(), 4)
+        self.assertEqual(self.window.workflow_progress.maximum(), 7)
         self.assertEqual(self.window.workflow_progress.value(), 1)
         self.assertIsNone(self.window.current_project)
         self.assertIsNone(self.window.current_source_file)
@@ -143,9 +143,51 @@ class UploadFirstWorkflowTests(unittest.TestCase):
         self.assertEqual(len(review_events), 1)
         self.assertEqual(len(preparation_events), 1)
         self.assertEqual(self.window.current_page, "analysis")
-        self.assertEqual(self.window.workflow_progress.value(), 3)
+        self.assertEqual(self.window.workflow_progress.value(), 4)
         self.assertTrue(self.window.current_preparation.ready_for_semantic_analysis)
         self.assertTrue(review.isHidden())
+
+    def test_workflow_has_seven_meaningful_stages_in_one_window(self):
+        self.assertEqual(
+            self.window.workflow_stage_labels,
+            (
+                "Cargar archivo",
+                "Revisar estructura",
+                "Preparar datos",
+                "Definir análisis",
+                "Revisar plan",
+                "Resultados y auditoría",
+                "Informe",
+            ),
+        )
+        self.assertTrue(self.window.sidebar.isHidden())
+        self.assertTrue(self.window.context_panel.isHidden())
+        self.assertEqual(self.window.page_stack.count(), 7)
+
+    def test_preparation_review_exposes_one_primary_continue_action(self):
+        source = Path(self.temp_dir.name) / "Cartera.csv"
+        source.write_text(
+            "Estado de pago,Importe\\nPagadas,150000\\nPor Pagar,50000\\n",
+            encoding="utf-8",
+        )
+        self.window.pages["data"].import_source_file(source)
+        self.window._continue_workflow()
+
+        review = self.window.pages["data"].preparation_dialog
+        self.assertEqual(self.window.workflow_step, 1)
+        self.assertEqual(self.window.continue_button.text(), "Generar vista previa")
+        self.assertTrue(review.mapping_table.isHidden())
+        self.assertTrue(review.validate_button.isHidden())
+
+        review.build_dataset()
+
+        self.assertEqual(self.window.workflow_step, 2)
+        self.assertFalse(review.mapping_table.isHidden())
+        self.assertEqual(
+            self.window.continue_button.text(),
+            "Confirmar columnas y continuar",
+        )
+        self.assertTrue(review.confirm_all_checkbox.isEnabled())
 
     def test_continue_opens_preparation_from_upload_stage(self):
         source = Path(self.temp_dir.name) / "Cartera.csv"
