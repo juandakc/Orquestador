@@ -602,7 +602,7 @@ class GuidedWorkflowTests(unittest.TestCase):
 
     def test_primary_experience_starts_with_upload_not_project_creation(self):
         self.assertEqual(self.window.current_page, "data")
-        self.assertEqual(self.window.page_title.text(), "Cargar información")
+        self.assertEqual(self.window.page_title.text(), "Cargar archivo")
         self.assertTrue(self.window.workflow_footer.isVisible())
         self.assertEqual(self.window.workflow_progress.maximum(), 7)
         self.assertEqual(self.window.workflow_progress.value(), 1)
@@ -631,7 +631,7 @@ class GuidedWorkflowTests(unittest.TestCase):
 
         self.assertEqual(self.window.current_page, "data")
         self.assertEqual(self.window.current_source_file.id, registered.id)
-        self.assertEqual(self.window.page_title.text(), "Revisar información")
+        self.assertEqual(self.window.page_title.text(), "Revisar estructura")
         self.assertEqual(self.window.workflow_progress.value(), 2)
         self.assertIsNotNone(self.window.pages["data"].preparation_dialog)
 
